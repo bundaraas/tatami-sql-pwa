@@ -4,7 +4,7 @@
   "description": "A gamified SQL dojo — earn your belts from white to black by solving real SELECT challenges.",
   "start_url": "./index.html",
   "scope": "./",
-  "id": "/tatami-sql/",
+  "id": "/tatami-sql-pwa/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#11151b",
