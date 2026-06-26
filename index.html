@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tatami SQL — earn your belts</title>
+<meta name="description" content="Tatami SQL — a gamified SQL dojo. Earn your belts from white to black by solving real SELECT challenges.">
+
+<!-- PWA: manifest + theme -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#11151b">
+<meta name="color-scheme" content="dark">
+
+<!-- Icons -->
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<!-- iOS Safari standalone -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tatami SQL">
+<!-- Android / Chrome standalone -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="Tatami SQL">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#11151b; --panel:#171c24; --panel2:#1b212b; --line:#2a323d; --line2:#39414d;
+    --tx:#e7eaef; --tx-dim:#9aa3b0; --tx-faint:#6b7480;
+    --green:#3fae7c; --green-soft:#2c5c48; --gold:#e8b14c; --red:#e0685f; --warn:#d9a441; --purple:#8B5CF6;
+    --display:"Space Grotesk","Trebuchet MS",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:radial-gradient(1100px 520px at 78% -8%,rgba(63,174,124,.10),transparent 60%),radial-gradient(900px 480px at -5% 110%,rgba(232,177,76,.07),transparent 60%),var(--ink);color:var(--tx);font-family:var(--body);line-height:1.5;min-height:100vh}
+  code{font-family:var(--mono);background:#0e1218;border:1px solid var(--line);padding:.05em .35em;border-radius:5px;font-size:.86em;color:#cfe8db}
+  .hidden{display:none !important}
+
+  header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:16px 22px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(23,28,36,.9),rgba(17,21,27,.6));position:sticky;top:0;z-index:5;backdrop-filter:blur(6px)}
+  .wordmark{display:flex;align-items:center;gap:12px}
+  .belt-stack{display:flex;flex-direction:column;gap:3px;width:30px}
+  .belt-stack i{height:4px;border-radius:2px;display:block}
+  .wordmark h1{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:.04em;margin:0}
+  .wordmark .sub{font-size:11.5px;color:var(--tx-faint);letter-spacing:.16em;text-transform:uppercase;margin-top:1px}
+  .topspace{flex:1}
+  .stat{display:flex;flex-direction:column;align-items:flex-end;font-size:11px;color:var(--tx-faint);letter-spacing:.1em;text-transform:uppercase}
+  .stat b{font-family:var(--display);font-size:18px;color:var(--gold);letter-spacing:0}
+  #xp.pop{animation:pop .4s ease}
+  @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+  .ovbar{width:190px}
+  .ovtrack{height:7px;border-radius:6px;background:#0e1218;border:1px solid var(--line);overflow:hidden}
+  .ovtrack i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--gold));transition:width .5s cubic-bezier(.2,.8,.2,1)}
+  #overall-label{font-size:10.5px;color:var(--tx-faint);margin-top:5px}
+  .ghost{background:none;border:1px solid var(--line2);color:var(--tx-dim);font-size:11px;padding:6px 10px;border-radius:8px;cursor:pointer;font-family:var(--body)}
+  .ghost:hover{color:var(--tx);border-color:var(--tx-faint)}
+
+  main{display:grid;grid-template-columns:248px minmax(0,1fr) 280px;gap:20px;padding:22px;max-width:1360px;margin:0 auto;align-items:start}
+  @media(max-width:1080px){main{grid-template-columns:1fr}.rail-wrap{order:2}.center{order:1}.side{order:3}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+
+  /* rail */
+  .rail-wrap{position:sticky;top:88px}
+  .rail-head{padding:14px 16px 8px;font-family:var(--display);font-weight:600;font-size:13px;letter-spacing:.04em}
+  #rail{display:flex;flex-direction:column;padding:6px}
+  .rail-item{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:none;padding:9px 10px;border-radius:10px;cursor:pointer;color:var(--tx)}
+  .rail-item:hover{background:var(--panel2)}
+  .rail-item.active{background:var(--panel2);box-shadow:inset 2px 0 0 var(--gold)}
+  .rail-item.done .rail-title{color:var(--tx-dim)}
+  .belt-dot{width:22px;height:22px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+  .bd-check{color:#0c2;font-size:13px;font-weight:700;text-shadow:0 0 3px #000}
+  .rail-meta{display:flex;flex-direction:column;min-width:0}
+  .rail-belt{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx-faint)}
+  .rail-title{font-family:var(--display);font-size:13.5px;font-weight:500}
+  .rail-prog{font-size:10.5px;color:var(--tx-faint);font-family:var(--mono)}
+
+  /* center */
+  .center{display:flex;flex-direction:column;gap:16px}
+  .task-card{padding:18px 20px}
+  .task-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+  #belt-tag{font-family:var(--display);font-weight:600;font-size:11px;padding:3px 10px;border-radius:999px;letter-spacing:.06em}
+  #kicker{font-family:var(--mono);font-size:12px;color:var(--green)}
+  .task-top .spacer{flex:1}
+  .pill-btn{font-family:var(--display);font-weight:600;font-size:11.5px;border:1px solid var(--line2);background:#0e1218;color:var(--tx-dim);border-radius:8px;padding:5px 11px;cursor:pointer}
+  .pill-btn:hover{color:var(--tx);border-color:var(--tx-faint)}
+  .pill-btn.accent{border-color:var(--purple);color:#cbb6ff}
+  #mod-title{font-family:var(--display);font-weight:700;font-size:24px;margin:6px 0 4px}
+  #mod-intro{color:var(--tx-dim);font-size:13.5px;margin:0 0 14px}
+
+  /* ladder strip */
+  #ladder-strip{display:flex;flex-direction:column;gap:9px;margin-bottom:14px}
+  .tier-grp{display:flex;align-items:center;gap:10px}
+  .tier-label{font-family:var(--mono);font-size:10px;color:var(--tx-faint);width:74px;flex:0 0 auto;letter-spacing:.04em;text-transform:uppercase}
+  .tier-chips{display:flex;gap:6px;flex-wrap:wrap}
+  .tchip{width:30px;height:30px;border-radius:8px;border:1px solid var(--line2);background:#0e1218;color:var(--tx-dim);font-family:var(--mono);font-size:13px;cursor:pointer}
+  .tchip:hover{border-color:var(--tx-faint);color:var(--tx)}
+  .tchip.cur{border-color:var(--gold);color:var(--gold)}
+  .tchip.ok{background:var(--green-soft);border-color:var(--green);color:#dffaee}
+  #random-banner{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px dashed var(--purple);border-radius:10px;background:rgba(139,92,246,.08);margin-bottom:14px}
+  #random-banner .rb-tag{font-family:var(--display);font-weight:600;font-size:12px;color:#cbb6ff}
+  #random-banner .rb-note{font-size:12px;color:var(--tx-dim);flex:1}
+
+  .task-meta{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+  #task-num{font-family:var(--mono);font-size:11px;color:var(--tx-faint)}
+  #task-tier{font-family:var(--mono);font-size:10.5px;color:var(--tx-faint);display:flex;align-items:center;gap:5px}
+  .pip{width:8px;height:8px;border-radius:2px;background:var(--line2);display:inline-block}
+  .pip.on{background:var(--gold)}
+  #task-prompt{font-size:16.5px;margin:6px 0 0}
+  #task-prompt b{color:var(--gold);font-weight:600}
+  #example-box{margin-top:12px;padding:9px 12px;border-radius:9px;background:#11201b;border:1px solid var(--green-soft);font-size:12.5px;color:#bfe6d4}
+  #example-box code{background:#0b1612;border-color:var(--green-soft);color:#dffaee}
+  .eg-tag{font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.12em;color:var(--green);margin-right:6px}
+  .eg-note{color:var(--tx-dim)}
+  #solved-badge{display:inline-flex;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:var(--green);font-family:var(--display);font-weight:600}
+
+  /* editor */
+  .editor-card{padding:0;overflow:hidden}
+  .editor-bar{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .editor-bar .dot{width:9px;height:9px;border-radius:50%;background:var(--line2)}
+  .editor-bar .lbl{font-family:var(--mono);font-size:11px;color:var(--tx-faint);margin-left:4px}
+  .editor-bar .spacer{flex:1}
+  .kbd{font-family:var(--mono);font-size:10.5px;color:var(--tx-faint)}
+  #editor-wrap{position:relative}
+  #editor{width:100%;min-height:104px;resize:vertical;border:none;outline:none;background:#0d1117;color:#e8eef6;font-family:var(--mono);font-size:14.5px;line-height:1.6;padding:14px 16px;display:block}
+  #editor::placeholder{color:#46505d}
+  #editor-wrap.shake{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+  .actions{display:flex;align-items:center;gap:10px;padding:11px 12px;border-top:1px solid var(--line);background:var(--panel2);position:relative;flex-wrap:wrap}
+  .btn{font-family:var(--display);font-weight:600;font-size:13.5px;border-radius:9px;padding:9px 16px;cursor:pointer;border:1px solid transparent}
+  .btn-run{background:var(--green);color:#06241a;border-color:var(--green)}
+  .btn-run:hover{filter:brightness(1.08)}
+  .btn-hint{background:none;border-color:var(--line2);color:var(--tx-dim)}
+  .btn-hint:hover{color:var(--tx);border-color:var(--tx-faint)}
+  .btn-explain{background:none;border-color:var(--warn);color:var(--warn)}
+  .btn-explain:hover{filter:brightness(1.1)}
+  .btn-next{background:var(--gold);color:#2a1d04;border-color:var(--gold);margin-left:auto}
+  .btn-next:hover{filter:brightness(1.06)}
+  #burst{position:absolute;left:64px;top:18px;pointer-events:none}
+  .spark{position:absolute;width:7px;height:7px;border-radius:50%;left:0;top:0;opacity:0;animation:spark .7s ease-out forwards}
+  @keyframes spark{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
+  #hint{padding:12px 16px;background:#15201c;border-top:1px solid var(--green-soft);font-size:13px;color:#bfe6d4}
+
+  /* feedback + result */
+  .feedback{font-size:13.5px}
+  .feedback:not(:empty){padding:11px 14px;border-radius:10px;border:1px solid var(--line)}
+  .feedback.ok{background:#13241d;border-color:var(--green);color:#cdf3e1}
+  .feedback.warn{background:#241f12;border-color:var(--warn);color:#f0dcb0}
+  .feedback.err{background:#241413;border-color:var(--red);color:#f2c9c5}
+  .feedback.neutral{background:var(--panel2);color:var(--tx-dim)}
+  .res-card{padding:12px}
+  #result{overflow:auto;max-height:330px}
+  table.res{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:13px}
+  table.res th{position:sticky;top:0;text-align:left;padding:8px 12px;color:var(--green);border-bottom:1px solid var(--line2);background:var(--panel);font-weight:600;white-space:nowrap}
+  table.res td{padding:7px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.res tbody tr{animation:rowin .26s ease both}
+  @keyframes rowin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  table.res tbody tr:hover{background:var(--panel2)}
+  .nul{color:var(--tx-faint);font-style:italic}
+  .empty{color:var(--tx-dim);font-size:13px;padding:12px}
+
+  /* explain panel */
+  #explain-panel{padding:16px 18px}
+  .ex-block{margin-bottom:16px}
+  .ex-block:last-child{margin-bottom:0}
+  .ex-h{font-family:var(--display);font-weight:600;font-size:12.5px;letter-spacing:.03em;margin-bottom:8px;color:var(--tx-dim)}
+  .ex-h-warn{color:var(--warn)}
+  .ex-h-ok{color:var(--green)}
+  .ex-list{margin:0;padding-left:18px;font-size:13px;color:var(--tx)}
+  .ex-list li{margin-bottom:4px}
+  .ex-sql{font-family:var(--mono);font-size:13px;background:#0d1117;border:1px solid var(--line);border-radius:9px;padding:12px 14px;color:#e8eef6;white-space:pre-wrap;margin:0 0 8px}
+  .mini-btn{font-family:var(--display);font-weight:600;font-size:11.5px;background:none;border:1px solid var(--line2);color:var(--tx-dim);border-radius:7px;padding:5px 11px;cursor:pointer}
+  .mini-btn:hover{color:var(--tx);border-color:var(--tx-faint)}
+  .ex-steps{margin:0;padding-left:20px;font-size:13px;color:var(--tx)}
+  .ex-steps li{margin-bottom:7px}
+  .step-kw{font-family:var(--mono);font-size:11px;color:var(--gold);background:#0e1218;border:1px solid var(--line);border-radius:5px;padding:1px 6px;margin-right:4px}
+  .ex-sql code,.ex-list code,.ex-steps code{background:#0e1218;border-color:var(--line)}
+
+  /* side */
+  .side{position:sticky;top:88px;display:flex;flex-direction:column;gap:14px}
+  .side-head{padding:14px 16px 0;font-family:var(--display);font-weight:600;font-size:13px}
+  .side-note{padding:2px 16px 10px;font-size:11.5px;color:var(--tx-faint)}
+  #schema{display:flex;flex-direction:column;gap:8px;padding:0 12px 14px}
+  .tbl-card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 11px}
+  .tbl-head{display:flex;align-items:center;justify-content:space-between}
+  .tbl-name{font-family:var(--mono);font-size:13px;color:var(--gold)}
+  .peek-btn{font-family:var(--mono);font-size:10.5px;background:none;border:1px solid var(--line2);color:var(--tx-faint);border-radius:6px;padding:2px 8px;cursor:pointer}
+  .peek-btn:hover{color:var(--tx);border-color:var(--tx-faint)}
+  .tbl-cols{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+  .col-chip{font-family:var(--mono);font-size:11px;color:var(--tx-dim);background:#0e1218;border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+
+  /* clause order */
+  .co-card{padding-bottom:14px}
+  #clause-order{display:flex;flex-direction:column;gap:4px;padding:0 12px}
+  .co-row{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+  .co-row.locked{opacity:.38}
+  .co-num{font-family:var(--mono);font-size:11px;color:var(--ink);background:var(--green);width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-weight:700}
+  .co-clause{font-family:var(--mono);font-size:12px;color:var(--tx);font-weight:500;flex:0 0 auto;min-width:78px}
+  .co-desc{font-size:11px;color:var(--tx-faint)}
+  .wo-wrap{padding:10px 14px 0;font-size:11px;color:var(--tx-faint);line-height:1.7}
+  .wo-wrap b{color:var(--tx-dim);font-weight:600}
+  #write-order{margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+  .wo-chip{font-family:var(--mono);font-size:10px;color:var(--tx-dim);background:#0e1218;border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+  .wo-arrow{color:var(--tx-faint);font-size:11px}
+
+  /* overlays */
+  .overlay{position:fixed;inset:0;z-index:30;background:rgba(8,10,14,.74);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+  .sheet{position:relative;width:min(620px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;animation:promoin .4s cubic-bezier(.2,.9,.3,1.2) both;margin:auto}
+  @keyframes promoin{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+  .tagline{display:inline-block;font-family:var(--display);font-weight:700;font-size:12px;padding:4px 13px;border-radius:999px;letter-spacing:.05em}
+  .sheet h2{font-family:var(--display);font-weight:700;font-size:23px;margin:12px 0 2px}
+  .sheet .lead{color:var(--tx-dim);font-size:13.5px;margin:0 0 16px}
+  .brief-section{margin-bottom:16px}
+  .brief-section .bs-h{font-family:var(--display);font-weight:600;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--green);margin-bottom:8px}
+  #brief-new{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr;gap:6px}
+  #brief-new li{display:flex;align-items:baseline;gap:10px;font-size:13px}
+  #brief-new code{flex:0 0 auto;min-width:120px;background:#0e1218;border-color:var(--line)}
+  #brief-new span{color:var(--tx-dim)}
+  #brief-ties{font-size:13.5px;color:var(--tx);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  #brief-ties b{color:var(--gold)}
+  .brief-eg{display:flex;flex-direction:column;gap:2px;background:#0d1117;border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:7px}
+  .brief-eg code{background:none;border:none;padding:0;color:#dfe9f5;font-size:12.5px}
+  .brief-eg span{font-size:11.5px;color:var(--tx-faint)}
+  #brief-svg{background:#10151b;border:1px solid var(--line);border-radius:10px;padding:8px}
+  #brief-order{display:flex;flex-direction:column;gap:4px}
+  .primary-btn{margin-top:8px;width:100%;background:var(--gold);color:#2a1d04;border:none;border-radius:11px;padding:13px;font-family:var(--display);font-weight:700;font-size:15px;cursor:pointer}
+  .primary-btn:hover{filter:brightness(1.06)}
+  .promo-summary{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  #promo-summary-title{font-family:var(--display);font-weight:600;font-size:13px;color:var(--green);margin-bottom:8px}
+  #promo-summary-text{font-size:13.5px;margin-bottom:12px}
+  #promo-summary-text b{color:var(--gold)}
+  #promo-svg{background:#10151b;border:1px solid var(--line);border-radius:10px;padding:8px}
+  .burst-host{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  .confetti{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:fall 1.4s linear forwards}
+  @keyframes fall{to{transform:translateY(680px) rotate(540deg);opacity:0}}
+
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  @media(prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+
+  /* ===== Mobile-first / PWA ===== */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  html,body{overflow-x:hidden;max-width:100%}
+  @supports(min-height:100dvh){body{min-height:100dvh}}
+  button{touch-action:manipulation}
+  /* safe-area padding for notches (viewport-fit=cover) */
+  header{padding-left:max(22px,env(safe-area-inset-left));padding-right:max(22px,env(safe-area-inset-right));padding-top:max(16px,env(safe-area-inset-top))}
+  main{padding-left:max(22px,env(safe-area-inset-left));padding-right:max(22px,env(safe-area-inset-right));padding-bottom:max(22px,env(safe-area-inset-bottom))}
+  .overlay{padding-top:max(20px,env(safe-area-inset-top));padding-bottom:max(20px,env(safe-area-inset-bottom))}
+
+  @media(max-width:640px){
+    header{gap:8px 12px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+    .topspace{display:none}
+    .wordmark h1{font-size:18px}
+    .wordmark .sub{display:none}
+    .stat{align-items:flex-start}
+    .ovbar{width:100%;order:9}
+    main{padding:14px;gap:14px;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+    #mod-title{font-size:21px}
+    #task-prompt{font-size:16px}
+    /* comfortable tap targets */
+    .btn{padding:13px 16px;font-size:15px;min-height:48px}
+    .pill-btn{padding:9px 13px;font-size:12px;min-height:40px}
+    .ghost{padding:10px 13px;min-height:40px}
+    .tchip{width:40px;height:40px;font-size:15px}
+    .peek-btn,.mini-btn{padding:8px 12px;min-height:36px}
+    .rail-item{padding:13px 10px}
+    /* >=16px editor text prevents iOS zoom-on-focus */
+    #editor{font-size:16px;min-height:124px}
+    .actions{gap:8px}
+    .btn-next{margin-left:0}
+    #result{max-height:48vh}
+    .sheet{padding:20px 18px;border-radius:14px}
+    .sheet h2{font-size:20px}
+    .primary-btn{padding:15px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">
+    <div class="belt-stack" aria-hidden="true"><i style="background:#E8E6DF"></i><i style="background:#3B82F6"></i><i style="background:#8B5CF6"></i><i style="background:#8A5A2B"></i><i style="background:#2B2F36"></i></div>
+    <div><h1>Tatami&nbsp;SQL</h1><div class="sub">grapple your way from white to black belt</div></div>
+  </div>
+  <div class="topspace"></div>
+  <div class="stat"><span>XP</span><b id="xp">0</b></div>
+  <div class="ovbar"><div class="ovtrack"><i id="overall-fill"></i></div><div id="overall-label"></div></div>
+  <button id="reset-btn" class="ghost">Reset</button>
+</header>
+
+<main>
+  <aside class="rail-wrap card">
+    <div class="rail-head">Your belts</div>
+    <div id="rail"></div>
+  </aside>
+
+  <section class="center">
+    <div class="task-card card">
+      <div class="task-top">
+        <span id="belt-tag"></span>
+        <span id="kicker"></span>
+        <span class="spacer"></span>
+        <button id="briefing-btn" class="pill-btn">Belt briefing</button>
+        <button id="random-btn" class="pill-btn accent">Random drill</button>
+      </div>
+      <h2 id="mod-title"></h2>
+      <p id="mod-intro"></p>
+
+      <div id="ladder-strip"></div>
+      <div id="random-banner" class="hidden">
+        <span class="rb-tag">Random drill</span>
+        <span class="rb-note">Unlimited generated challenges at this belt\u2019s level. +5 XP each. These don\u2019t fill the ladder.</span>
+        <button id="new-random-btn" class="pill-btn accent">New</button>
+        <button id="back-ladder-btn" class="pill-btn">Back to ladder</button>
+      </div>
+
+      <div class="task-meta">
+        <span id="task-num"></span>
+        <span id="task-tier"></span>
+      </div>
+      <p id="task-prompt"></p>
+      <div id="example-box" class="hidden"></div>
+      <div id="solved-badge" class="hidden">\u25C9 Solved \u2014 next challenge unlocked</div>
+    </div>
+
+    <div class="editor-card card">
+      <div class="editor-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="lbl">query.sql</span><span class="spacer"></span><span class="kbd">Ctrl/Cmd + Enter to run</span></div>
+      <div id="editor-wrap"><textarea id="editor" spellcheck="false" placeholder="SELECT ... FROM ..."></textarea></div>
+      <div class="actions">
+        <button id="run-btn" class="btn btn-run">Run query</button>
+        <button id="hint-btn" class="btn btn-hint">Hint</button>
+        <button id="explain-btn" class="btn btn-explain hidden">Stuck? Show &amp; explain</button>
+        <button id="next-btn" class="btn btn-next hidden">Next challenge \u2192</button>
+        <div id="burst"></div>
+      </div>
+      <div id="hint" class="hidden"></div>
+    </div>
+
+    <div id="feedback" class="feedback"></div>
+    <div id="explain-panel" class="card hidden"></div>
+    <div class="res-card card"><div id="result"></div></div>
+  </section>
+
+  <aside class="side">
+    <div class="card co-card">
+      <div class="side-head">Clause order</div>
+      <div class="side-note">The #1 confusion. This is the order SQL <b>runs</b> in \u2014 SELECT is near the end.</div>
+      <div id="clause-order"></div>
+      <div class="wo-wrap"><b>You type them in this order:</b><div id="write-order"></div></div>
+    </div>
+    <div class="card">
+      <div class="side-head">The dojo database</div>
+      <div class="side-note">Three tables. Hit <b>peek</b> to see the rows your queries read.</div>
+      <div id="schema"></div>
+    </div>
+  </aside>
+</main>
+
+<div id="briefing-overlay" class="overlay hidden">
+  <div class="sheet">
+    <span id="brief-belt" class="tagline"></span>
+    <div id="brief-kicker" style="font-family:var(--mono);font-size:12px;color:var(--green);margin-top:10px"></div>
+    <h2 id="brief-title"></h2>
+    <p class="lead">New tools for this belt \u2014 and how they slot into what you already know.</p>
+    <div class="brief-section"><div class="bs-h">New commands</div><ul id="brief-new"></ul></div>
+    <div class="brief-section"><div class="bs-h">How it ties in</div><div id="brief-ties"></div></div>
+    <div class="brief-section"><div class="bs-h">Examples</div><div id="brief-examples"></div></div>
+    <div class="brief-section"><div class="bs-h">Where these run in the query</div><div id="brief-order"></div></div>
+    <div class="brief-section"><div class="bs-h">The idea, visually</div><div id="brief-svg"></div></div>
+    <button id="brief-start" class="primary-btn">Start training \u2192</button>
+  </div>
+</div>
+
+<div id="overlay" class="overlay hidden">
+  <div class="sheet">
+    <div id="promo-burst" class="burst-host"></div>
+    <span id="promo-belt" class="tagline"></span>
+    <h2 id="promo-head"></h2>
+    <p id="promo-sub" class="lead"></p>
+    <div class="promo-summary"><div id="promo-summary-title"></div><div id="promo-summary-text"></div><div id="promo-svg"></div></div>
+    <button id="promo-continue" class="primary-btn"></button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   Mini SQL engine — SELECT subset, single & two-table queries.
+   Supports: SELECT (cols, *, AS, DISTINCT, aggregates),
+   FROM, INNER/LEFT JOIN ... ON, WHERE, GROUP BY, HAVING,
+   ORDER BY (multi, ASC/DESC), LIMIT.
+   WHERE/HAVING operators: = != <> < > <= >=, AND OR NOT,
+   LIKE, IN (...), BETWEEN x AND y, IS NULL / IS NOT NULL.
+   Results compared by VALUE, so any valid query that yields the
+   right rows passes — not string matching.
+   ============================================================ */
+
+(function (global) {
+  'use strict';
+
+  // ---------- Tokenizer ----------
+  const KEYWORDS = new Set([
+    'SELECT','FROM','WHERE','GROUP','BY','HAVING','ORDER','LIMIT','AS',
+    'AND','OR','NOT','LIKE','IN','BETWEEN','IS','NULL','ASC','DESC',
+    'DISTINCT','JOIN','INNER','LEFT','ON','OFFSET'
+  ]);
+  const FUNCS = new Set(['COUNT','SUM','AVG','MIN','MAX']);
+
+  function tokenize(sql) {
+    const toks = [];
+    let i = 0;
+    const n = sql.length;
+    while (i < n) {
+      const c = sql[i];
+      if (/\s/.test(c)) { i++; continue; }
+      // string literal
+      if (c === "'" || c === '"') {
+        const quote = c; let j = i + 1; let val = '';
+        while (j < n) {
+          if (sql[j] === quote) {
+            if (sql[j + 1] === quote) { val += quote; j += 2; continue; }
+            break;
+          }
+          val += sql[j]; j++;
+        }
+        if (j >= n) throw new SQLError("Unclosed string starting with " + quote);
+        toks.push({ t: 'STR', v: val }); i = j + 1; continue;
+      }
+      // number
+      if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(sql[i + 1] || ''))) {
+        let j = i; let num = '';
+        while (j < n && /[0-9.]/.test(sql[j])) { num += sql[j]; j++; }
+        toks.push({ t: 'NUM', v: parseFloat(num) }); i = j; continue;
+      }
+      // operators (multi-char first)
+      const two = sql.substr(i, 2);
+      if (two === '<=' || two === '>=' || two === '!=' || two === '<>') {
+        toks.push({ t: 'OP', v: two === '<>' ? '!=' : two }); i += 2; continue;
+      }
+      if (c === '=' || c === '<' || c === '>') { toks.push({ t: 'OP', v: c }); i++; continue; }
+      if (c === ',') { toks.push({ t: 'COMMA' }); i++; continue; }
+      if (c === '(') { toks.push({ t: 'LP' }); i++; continue; }
+      if (c === ')') { toks.push({ t: 'RP' }); i++; continue; }
+      if (c === '*') { toks.push({ t: 'STAR' }); i++; continue; }
+      if (c === '.') { toks.push({ t: 'DOT' }); i++; continue; }
+      if (c === ';') { i++; continue; }
+      // identifier / keyword
+      if (/[A-Za-z_]/.test(c)) {
+        let j = i; let id = '';
+        while (j < n && /[A-Za-z0-9_]/.test(sql[j])) { id += sql[j]; j++; }
+        const up = id.toUpperCase();
+        if (KEYWORDS.has(up)) toks.push({ t: 'KW', v: up });
+        else if (FUNCS.has(up)) toks.push({ t: 'FUNC', v: up });
+        else toks.push({ t: 'ID', v: id });
+        i = j; continue;
+      }
+      throw new SQLError("Unexpected character: '" + c + "'");
+    }
+    return toks;
+  }
+
+  function SQLError(msg) { this.name = 'SQLError'; this.message = msg; }
+  SQLError.prototype = Object.create(Error.prototype);
+
+  // ---------- Clause split ----------
+  // Walk tokens, recording top-level clause boundaries.
+  function splitClauses(toks) {
+    if (!toks.length || !(toks[0].t === 'KW' && toks[0].v === 'SELECT'))
+      throw new SQLError("Queries must start with SELECT. (This trainer only runs SELECT queries.)");
+
+    const clauses = { select: [], from: [], where: [], groupby: [], having: [], orderby: [], limit: [] };
+    let cur = 'select';
+    let depth = 0;
+    for (let k = 1; k < toks.length; k++) {
+      const tk = toks[k];
+      if (tk.t === 'LP') depth++;
+      if (tk.t === 'RP') depth--;
+      if (depth === 0 && tk.t === 'KW') {
+        if (tk.v === 'FROM') { cur = 'from'; continue; }
+        if (tk.v === 'WHERE') { cur = 'where'; continue; }
+        if (tk.v === 'GROUP') { // expect BY
+          if (toks[k + 1] && toks[k + 1].v === 'BY') { k++; cur = 'groupby'; continue; }
+          throw new SQLError("Expected 'BY' after 'GROUP'.");
+        }
+        if (tk.v === 'HAVING') { cur = 'having'; continue; }
+        if (tk.v === 'ORDER') {
+          if (toks[k + 1] && toks[k + 1].v === 'BY') { k++; cur = 'orderby'; continue; }
+          throw new SQLError("Expected 'BY' after 'ORDER'.");
+        }
+        if (tk.v === 'LIMIT') { cur = 'limit'; continue; }
+      }
+      clauses[cur].push(tk);
+    }
+    return clauses;
+  }
+
+  // ---------- SELECT list parse ----------
+  function parseSelectList(toks) {
+    let distinct = false;
+    let idx = 0;
+    if (toks[0] && toks[0].t === 'KW' && toks[0].v === 'DISTINCT') { distinct = true; idx = 1; }
+    const items = [];
+    let cur = [];
+    let depth = 0;
+    for (let k = idx; k < toks.length; k++) {
+      const tk = toks[k];
+      if (tk.t === 'LP') depth++;
+      if (tk.t === 'RP') depth--;
+      if (tk.t === 'COMMA' && depth === 0) { items.push(cur); cur = []; continue; }
+      cur.push(tk);
+    }
+    if (cur.length) items.push(cur);
+    const parsed = items.map(parseSelectItem);
+    return { distinct, items: parsed };
+  }
+
+  function parseSelectItem(toks) {
+    // detect alias (AS x  or  trailing identifier)
+    let alias = null;
+    let body = toks.slice();
+    // strip "AS name"
+    for (let k = 0; k < body.length - 1; k++) {
+      if (body[k].t === 'KW' && body[k].v === 'AS' && body[k + 1].t === 'ID') {
+        alias = body[k + 1].v; body = body.slice(0, k); break;
+      }
+    }
+    if (!alias && body.length >= 2) {
+      const last = body[body.length - 1]; const prev = body[body.length - 2];
+      // "col x" implicit alias only when prev is an ID/RP/STAR token end and last is ID
+      if (last.t === 'ID' && (prev.t === 'ID' || prev.t === 'RP')) {
+        alias = last.v; body = body.slice(0, body.length - 1);
+      }
+    }
+    // STAR
+    if (body.length === 1 && body[0].t === 'STAR') return { kind: 'star', alias };
+    // qualified star table.*
+    if (body.length === 3 && body[0].t === 'ID' && body[1].t === 'DOT' && body[2].t === 'STAR')
+      return { kind: 'star', table: body[0].v, alias };
+    // aggregate FUNC ( ... )
+    if (body[0] && body[0].t === 'FUNC') {
+      const fn = body[0].v;
+      if (!(body[1] && body[1].t === 'LP')) throw new SQLError(fn + " must be followed by '('.");
+      const inner = body.slice(2, body.length - 1);
+      let arg;
+      if (inner.length === 1 && inner[0].t === 'STAR') arg = { kind: 'star' };
+      else arg = { kind: 'col', ref: parseColRef(inner) };
+      const label = alias || (fn + '(' + (arg.kind === 'star' ? '*' : refName(arg.ref)) + ')');
+      return { kind: 'agg', fn, arg, alias: label };
+    }
+    // plain column
+    const ref = parseColRef(body);
+    return { kind: 'col', ref, alias: alias || refName(ref) };
+  }
+
+  function parseColRef(toks) {
+    if (toks.length === 1 && toks[0].t === 'ID') return { table: null, col: toks[0].v };
+    if (toks.length === 3 && toks[0].t === 'ID' && toks[1].t === 'DOT' && toks[2].t === 'ID')
+      return { table: toks[0].v, col: toks[2].v };
+    // allow literal in select? keep simple
+    if (toks.length === 1 && toks[0].t === 'STR') return { literal: toks[0].v };
+    if (toks.length === 1 && toks[0].t === 'NUM') return { literal: toks[0].v };
+    throw new SQLError("Could not read a column name near: " + dumpToks(toks));
+  }
+  function refName(ref) { return ref.table ? ref.table + '.' + ref.col : (ref.col || String(ref.literal)); }
+
+  // ---------- FROM / JOIN parse ----------
+  function parseFrom(toks) {
+    if (!toks.length) throw new SQLError("Missing FROM clause — every query needs a table to read from.");
+    // first table
+    let idx = 0;
+    const base = readTableRef(toks, idx);
+    idx = base.next;
+    const joins = [];
+    while (idx < toks.length) {
+      let type = 'INNER';
+      if (toks[idx] && toks[idx].t === 'KW' && (toks[idx].v === 'INNER' || toks[idx].v === 'LEFT')) {
+        type = toks[idx].v; idx++;
+      }
+      if (!(toks[idx] && toks[idx].t === 'KW' && toks[idx].v === 'JOIN'))
+        throw new SQLError("Expected JOIN in the FROM clause near: " + dumpToks(toks.slice(idx)));
+      idx++;
+      const jt = readTableRef(toks, idx); idx = jt.next;
+      if (!(toks[idx] && toks[idx].t === 'KW' && toks[idx].v === 'ON'))
+        throw new SQLError("A JOIN needs an ON condition (e.g. ON a.id = b.id).");
+      idx++;
+      // ON condition runs to end (no more top-level clauses here)
+      const condToks = toks.slice(idx);
+      const cond = new ExprParser(condToks).parseExpr();
+      idx = toks.length;
+      joins.push({ type, table: jt.name, alias: jt.alias, on: cond });
+    }
+    return { base: { name: base.name, alias: base.alias }, joins };
+  }
+  function readTableRef(toks, idx) {
+    if (!(toks[idx] && toks[idx].t === 'ID')) throw new SQLError("Expected a table name near: " + dumpToks(toks.slice(idx)));
+    const name = toks[idx].v; let next = idx + 1; let alias = null;
+    if (toks[next] && toks[next].t === 'KW' && toks[next].v === 'AS' && toks[next + 1] && toks[next + 1].t === 'ID') {
+      alias = toks[next + 1].v; next += 2;
+    } else if (toks[next] && toks[next].t === 'ID') { alias = toks[next].v; next += 1; }
+    return { name, alias, next };
+  }
+
+  // ---------- Expression parser (WHERE / HAVING / ON) ----------
+  function ExprParser(toks) { this.toks = toks; this.p = 0; }
+  ExprParser.prototype.peek = function () { return this.toks[this.p]; };
+  ExprParser.prototype.next = function () { return this.toks[this.p++]; };
+  ExprParser.prototype.eof = function () { return this.p >= this.toks.length; };
+  ExprParser.prototype.parseExpr = function () {
+    const e = this.parseOr();
+    if (!this.eof()) throw new SQLError("Could not understand the condition near: " + dumpToks(this.toks.slice(this.p)));
+    return e;
+  };
+  ExprParser.prototype.parseOr = function () {
+    let left = this.parseAnd();
+    while (this.peek() && this.peek().t === 'KW' && this.peek().v === 'OR') {
+      this.next(); const right = this.parseAnd(); left = { type: 'or', left, right };
+    }
+    return left;
+  };
+  ExprParser.prototype.parseAnd = function () {
+    let left = this.parseNot();
+    while (this.peek() && this.peek().t === 'KW' && this.peek().v === 'AND') {
+      this.next(); const right = this.parseNot(); left = { type: 'and', left, right };
+    }
+    return left;
+  };
+  ExprParser.prototype.parseNot = function () {
+    if (this.peek() && this.peek().t === 'KW' && this.peek().v === 'NOT') {
+      this.next(); return { type: 'not', expr: this.parseNot() };
+    }
+    return this.parseCompare();
+  };
+  ExprParser.prototype.parseCompare = function () {
+    if (this.peek() && this.peek().t === 'LP') {
+      // could be grouped boolean expr
+      const save = this.p;
+      this.next();
+      try {
+        const inner = this.parseOr();
+        if (this.peek() && this.peek().t === 'RP') { this.next(); return inner; }
+      } catch (e) { /* fallthrough */ }
+      this.p = save;
+    }
+    const left = this.parseValue();
+    const tk = this.peek();
+    if (!tk) return left;
+    if (tk.t === 'OP') { this.next(); const right = this.parseValue(); return { type: 'cmp', op: tk.v, left, right }; }
+    if (tk.t === 'KW' && tk.v === 'LIKE') { this.next(); const right = this.parseValue(); return { type: 'like', left, right }; }
+    if (tk.t === 'KW' && tk.v === 'IN') {
+      this.next();
+      if (!(this.peek() && this.peek().t === 'LP')) throw new SQLError("IN must be followed by a list in parentheses, e.g. IN ('a','b').");
+      this.next(); const list = [];
+      while (this.peek() && this.peek().t !== 'RP') {
+        list.push(this.parseValue());
+        if (this.peek() && this.peek().t === 'COMMA') this.next();
+      }
+      if (!(this.peek() && this.peek().t === 'RP')) throw new SQLError("IN list is missing a closing ')'.");
+      this.next();
+      return { type: 'in', left, list };
+    }
+    if (tk.t === 'KW' && tk.v === 'BETWEEN') {
+      this.next(); const lo = this.parseValue();
+      if (!(this.peek() && this.peek().t === 'KW' && this.peek().v === 'AND')) throw new SQLError("BETWEEN needs AND, e.g. BETWEEN 1 AND 10.");
+      this.next(); const hi = this.parseValue();
+      return { type: 'between', left, lo, hi };
+    }
+    if (tk.t === 'KW' && tk.v === 'IS') {
+      this.next(); let neg = false;
+      if (this.peek() && this.peek().t === 'KW' && this.peek().v === 'NOT') { neg = true; this.next(); }
+      if (!(this.peek() && this.peek().t === 'KW' && this.peek().v === 'NULL')) throw new SQLError("Expected NULL after IS.");
+      this.next();
+      return { type: 'isnull', neg, left };
+    }
+    return left; // bare value (truthy) — unusual but allowed
+  };
+  ExprParser.prototype.parseValue = function () {
+    const tk = this.peek();
+    if (!tk) throw new SQLError("Unexpected end of condition.");
+    if (tk.t === 'NUM') { this.next(); return { type: 'lit', v: tk.v }; }
+    if (tk.t === 'STR') { this.next(); return { type: 'lit', v: tk.v }; }
+    if (tk.t === 'KW' && tk.v === 'NULL') { this.next(); return { type: 'lit', v: null }; }
+    if (tk.t === 'FUNC') {
+      // aggregate in HAVING
+      const fn = tk.v; this.next();
+      if (!(this.peek() && this.peek().t === 'LP')) throw new SQLError(fn + " needs '('.");
+      this.next();
+      let arg;
+      if (this.peek() && this.peek().t === 'STAR') { this.next(); arg = { kind: 'star' }; }
+      else { arg = { kind: 'col', ref: this.readColRef() }; }
+      if (!(this.peek() && this.peek().t === 'RP')) throw new SQLError(fn + " is missing ')'.");
+      this.next();
+      return { type: 'agg', fn, arg };
+    }
+    if (tk.t === 'ID') { return { type: 'col', ref: this.readColRef() }; }
+    throw new SQLError("Expected a value or column near: " + dumpToks(this.toks.slice(this.p)));
+  };
+  ExprParser.prototype.readColRef = function () {
+    const a = this.next();
+    if (this.peek() && this.peek().t === 'DOT') {
+      this.next(); const b = this.next();
+      if (!b || b.t !== 'ID') throw new SQLError("Expected column name after '.'.");
+      return { table: a.v, col: b.v };
+    }
+    return { table: null, col: a.v };
+  };
+
+  // ---------- Helpers ----------
+  function dumpToks(toks) {
+    return toks.map(function (t) {
+      if (t.t === 'STR') return "'" + t.v + "'";
+      if (t.t === 'NUM') return String(t.v);
+      if (t.t === 'STAR') return '*';
+      if (t.t === 'COMMA') return ',';
+      if (t.t === 'LP') return '(';
+      if (t.t === 'RP') return ')';
+      if (t.t === 'DOT') return '.';
+      if (t.t === 'OP') return t.v;
+      return t.v;
+    }).join(' ') || '(nothing)';
+  }
+
+  function lc(s) { return typeof s === 'string' ? s.toLowerCase() : s; }
+  function likeToRegex(pattern) {
+    let re = '^';
+    for (const ch of String(pattern)) {
+      if (ch === '%') re += '[\\s\\S]*';
+      else if (ch === '_') re += '[\\s\\S]';
+      else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    re += '$';
+    return new RegExp(re, 'i');
+  }
+
+  // ---------- Evaluator ----------
+  function resolveCol(row, ref, tableInfo) {
+    // row is a flat object possibly with "table.col" keys and "col" keys
+    if (ref.table) {
+      const key = ref.table + '.' + ref.col;
+      if (key in row) return row[key];
+      // alias resolution handled at row-build time; if not found:
+      throw new SQLError("Unknown column: " + ref.table + '.' + ref.col);
+    }
+    if (ref.col in row) return row[ref.col];
+    // try unique match among qualified keys
+    const matches = Object.keys(row).filter(function (k) { return k.endsWith('.' + ref.col); });
+    if (matches.length === 1) return row[matches[0]];
+    if (matches.length > 1) throw new SQLError("Column '" + ref.col + "' is ambiguous — prefix it with the table name (e.g. members." + ref.col + ").");
+    throw new SQLError("Unknown column: '" + ref.col + "'. Check spelling and that it exists in the table(s) you selected.");
+  }
+
+  function evalExpr(node, row, aggCtx) {
+    switch (node.type) {
+      case 'lit': return node.v;
+      case 'col': return resolveCol(row, node.ref);
+      case 'agg': return aggCtx ? aggCtx(node) : (function () { throw new SQLError("Aggregate used where it isn't allowed."); })();
+      case 'and': return truthy(evalExpr(node.left, row, aggCtx)) && truthy(evalExpr(node.right, row, aggCtx));
+      case 'or': return truthy(evalExpr(node.left, row, aggCtx)) || truthy(evalExpr(node.right, row, aggCtx));
+      case 'not': return !truthy(evalExpr(node.expr, row, aggCtx));
+      case 'cmp': {
+        const a = evalExpr(node.left, row, aggCtx), b = evalExpr(node.right, row, aggCtx);
+        if (a === null || b === null) return false;
+        switch (node.op) {
+          case '=': return cmpEq(a, b);
+          case '!=': return !cmpEq(a, b);
+          case '<': return a < b; case '>': return a > b;
+          case '<=': return a <= b; case '>=': return a >= b;
+        }
+        return false;
+      }
+      case 'like': {
+        const a = evalExpr(node.left, row, aggCtx), b = evalExpr(node.right, row, aggCtx);
+        if (a === null || b === null) return false;
+        return likeToRegex(b).test(String(a));
+      }
+      case 'in': {
+        const a = evalExpr(node.left, row, aggCtx);
+        return node.list.some(function (v) { return cmpEq(a, evalExpr(v, row, aggCtx)); });
+      }
+      case 'between': {
+        const a = evalExpr(node.left, row, aggCtx);
+        const lo = evalExpr(node.lo, row, aggCtx), hi = evalExpr(node.hi, row, aggCtx);
+        if (a === null) return false;
+        return a >= lo && a <= hi;
+      }
+      case 'isnull': {
+        const a = evalExpr(node.left, row, aggCtx);
+        return node.neg ? a !== null : a === null;
+      }
+    }
+    throw new SQLError("Internal: cannot evaluate node " + node.type);
+  }
+  function truthy(v) { return v === true; }
+  function cmpEq(a, b) {
+    if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
+    return a === b;
+  }
+
+  // ---------- Main run ----------
+  function run(sql, db) {
+    const toks = tokenize(sql);
+    const clauses = splitClauses(toks);
+
+    const sel = parseSelectList(clauses.select);
+    const from = parseFrom(clauses.from);
+
+    // Build base rows with qualified + bare keys
+    const baseAlias = from.base.alias || from.base.name;
+    if (!db[from.base.name]) throw new SQLError("There is no table called '" + from.base.name + "'. Available tables: " + Object.keys(db).join(', ') + ".");
+    let rows = db[from.base.name].map(function (r) { return prefixRow(r, baseAlias); });
+
+    // JOINs
+    for (const j of from.joins) {
+      if (!db[j.table]) throw new SQLError("There is no table called '" + j.table + "'.");
+      const jAlias = j.alias || j.table;
+      const right = db[j.table].map(function (r) { return prefixRow(r, jAlias); });
+      const out = [];
+      for (const lrow of rows) {
+        let matched = false;
+        for (const rrow of right) {
+          const merged = Object.assign({}, lrow, rrow);
+          if (truthy(evalExpr(j.on, merged))) { out.push(merged); matched = true; }
+        }
+        if (!matched && j.type === 'LEFT') {
+          const nulls = {};
+          for (const k of Object.keys(right[0] || {})) nulls[k] = null;
+          out.push(Object.assign({}, lrow, nulls));
+        }
+      }
+      rows = out;
+    }
+
+    // WHERE
+    if (clauses.where.length) {
+      const cond = new ExprParser(clauses.where).parseExpr();
+      rows = rows.filter(function (r) { return truthy(evalExpr(cond, r)); });
+    }
+
+    const hasAgg = sel.items.some(function (it) { return it.kind === 'agg'; });
+    const hasGroup = clauses.groupby.length > 0;
+
+    let resultRows;
+    let columns;
+    let simpleSource = null;
+
+    if (hasGroup || hasAgg) {
+      // group key refs
+      const groupRefs = hasGroup ? parseGroupBy(clauses.groupby) : [];
+      const groups = new Map();
+      const order = [];
+      for (const r of rows) {
+        const key = groupRefs.map(function (g) { return JSON.stringify(resolveCol(r, g)); }).join('||');
+        if (!groups.has(key)) { groups.set(key, []); order.push(key); }
+        groups.get(key).push(r);
+      }
+      if (!hasGroup) { // single implicit group
+        order.length = 0; order.push('ALL'); groups.clear(); groups.set('ALL', rows);
+      }
+      columns = sel.items.map(function (it) { return it.alias; });
+      resultRows = [];
+      for (const key of order) {
+        const bucket = groups.get(key);
+        const sample = bucket[0] || {};
+        const aggCtx = makeAggCtx(bucket);
+        const obj = {};
+        for (const it of sel.items) {
+          if (it.kind === 'agg') obj[it.alias] = computeAgg(it.fn, it.arg, bucket);
+          else if (it.kind === 'star') throw new SQLError("You can't SELECT * together with GROUP BY/aggregates — list the grouped columns instead.");
+          else obj[it.alias] = resolveCol(sample, it.ref);
+        }
+        // HAVING
+        if (clauses.having.length) {
+          const hv = new ExprParser(clauses.having).parseExpr();
+          if (!truthy(evalExpr(hv, sample, function (n) { return computeAgg(n.fn, n.arg, bucket); }))) continue;
+        }
+        resultRows.push(obj);
+      }
+    } else {
+      // simple projection
+      columns = [];
+      const expanded = [];
+      for (const it of sel.items) {
+        if (it.kind === 'star') {
+          // expand from a sample row; use qualified (alias.col) keys as canonical set
+          const sample = rows[0] || buildEmptySample(db, from);
+          let keys = Object.keys(sample).filter(function (k) { return k.indexOf('.') >= 0; });
+          if (it.table) keys = keys.filter(function (k) { return k.indexOf(it.table + '.') === 0; });
+          // produce clean column names (strip single-table prefix when unambiguous)
+          for (const k of keys) {
+            const clean = stripPrefixIfUnambiguous(k, keys);
+            expanded.push({ out: clean, key: k });
+            columns.push(clean);
+          }
+        } else if (it.kind === 'col') {
+          expanded.push({ out: it.alias, ref: it.ref });
+          columns.push(it.alias);
+        }
+      }
+      resultRows = rows.map(function (r) {
+        const obj = {};
+        for (const e of expanded) {
+          if (e.key !== undefined) obj[e.out] = r[e.key];
+          else obj[e.out] = resolveCol(r, e.ref);
+        }
+        return obj;
+      });
+      simpleSource = rows;
+      if (sel.distinct) {
+        const seen = new Set(); const dedup = [];
+        for (const r of resultRows) { const k = JSON.stringify(columns.map(function (c) { return r[c]; })); if (!seen.has(k)) { seen.add(k); dedup.push(r); } }
+        resultRows = dedup;
+        simpleSource = null; // alignment broken after dedupe; order by selected columns only
+      }
+    }
+
+    // ORDER BY
+    if (clauses.orderby.length) {
+      const terms = parseOrderBy(clauses.orderby, columns);
+      const getVal = function (obj, source, term) {
+        if (term.aggName && term.aggName in obj) return obj[term.aggName];
+        if (term.full && term.full in obj) return obj[term.full];
+        if (term.name && term.name in obj) return obj[term.name];
+        if (term.index != null) { const c = columns[term.index - 1]; return obj[c]; }
+        if (source && term.ref) { try { return resolveCol(source, term.ref); } catch (e) { } }
+        return undefined;
+      };
+      const idx = resultRows.map(function (_, i) { return i; });
+      idx.sort(function (ia, ib) {
+        for (const term of terms) {
+          let av = getVal(resultRows[ia], simpleSource ? simpleSource[ia] : null, term);
+          let bv = getVal(resultRows[ib], simpleSource ? simpleSource[ib] : null, term);
+          if (av === null && bv === null) continue;
+          if (av === undefined && bv === undefined) continue;
+          if (av === null || av === undefined) return term.dir;
+          if (bv === null || bv === undefined) return -term.dir;
+          if (av < bv) return -1 * term.dir;
+          if (av > bv) return 1 * term.dir;
+        }
+        return 0;
+      });
+      resultRows = idx.map(function (i) { return resultRows[i]; });
+    }
+
+    // LIMIT
+    if (clauses.limit.length) {
+      const lt = clauses.limit[0];
+      if (!lt || lt.t !== 'NUM') throw new SQLError("LIMIT must be a number, e.g. LIMIT 5.");
+      resultRows = resultRows.slice(0, lt.v);
+    }
+
+    return { columns: columns, rows: resultRows.map(function (r) { return columns.map(function (c) { return r[c]; }); }), objects: resultRows };
+  }
+
+  function prefixRow(r, alias) {
+    const o = {};
+    for (const k of Object.keys(r)) { o[k] = r[k]; o[alias + '.' + k] = r[k]; }
+    return o;
+  }
+  function buildEmptySample(db, from) {
+    const o = {};
+    const t = db[from.base.name][0] || {};
+    const a = from.base.alias || from.base.name;
+    for (const k of Object.keys(t)) { o[k] = null; o[a + '.' + k] = null; }
+    return o;
+  }
+  function stripPrefixIfUnambiguous(key, keys) {
+    if (key.indexOf('.') < 0) return key;
+    const bare = key.split('.').slice(1).join('.');
+    // count how many qualified keys share this bare suffix
+    const qualified = keys.filter(function (k) { return k.indexOf('.') >= 0; });
+    const share = qualified.filter(function (k) { return k.split('.').slice(1).join('.') === bare; });
+    return share.length === 1 ? bare : key;
+  }
+  function parseGroupBy(toks) {
+    const refs = []; let cur = [];
+    for (const tk of toks) { if (tk.t === 'COMMA') { refs.push(parseColRef(cur)); cur = []; } else cur.push(tk); }
+    if (cur.length) refs.push(parseColRef(cur));
+    return refs;
+  }
+  function parseOrderBy(toks, columns) {
+    const terms = []; let cur = [];
+    const flush = function () {
+      if (!cur.length) return;
+      let dir = 1; let body = cur.slice();
+      const last = body[body.length - 1];
+      if (last.t === 'KW' && (last.v === 'ASC' || last.v === 'DESC')) { dir = last.v === 'DESC' ? -1 : 1; body = body.slice(0, -1); }
+      let term = { dir: dir };
+      if (body.length === 1 && body[0].t === 'ID') { term.ref = { table: null, col: body[0].v }; term.name = body[0].v; }
+      else if (body.length === 3 && body[1].t === 'DOT') { term.ref = { table: body[0].v, col: body[2].v }; term.name = body[2].v; term.full = body[0].v + '.' + body[2].v; }
+      else if (body.length === 1 && body[0].t === 'NUM') { term.index = body[0].v; }
+      else if (body[0] && body[0].t === 'FUNC') { term.aggName = reconstructAggName(body); }
+      else throw new SQLError("Could not read ORDER BY target near: " + dumpToks(body));
+      terms.push(term);
+      cur = [];
+    };
+    for (const tk of toks) { if (tk.t === 'COMMA') flush(); else cur.push(tk); }
+    flush();
+    return terms;
+  }
+  function reconstructAggName(body) {
+    // FUNC ( arg )  -> "FUNC(arg)"
+    const fn = body[0].v; const inner = body.slice(2, body.length - 1);
+    let a = inner.length === 1 && inner[0].t === 'STAR' ? '*' : (inner.map(function (t) { return t.t === 'DOT' ? '.' : t.v; }).join(''));
+    return fn + '(' + a + ')';
+  }
+  function makeAggCtx(bucket) { return function (n) { return computeAgg(n.fn, n.arg, bucket); }; }
+  function computeAgg(fn, arg, bucket) {
+    if (fn === 'COUNT') {
+      if (arg.kind === 'star') return bucket.length;
+      return bucket.filter(function (r) { return resolveCol(r, arg.ref) !== null && resolveCol(r, arg.ref) !== undefined; }).length;
+    }
+    const vals = bucket.map(function (r) { return resolveCol(r, arg.ref); }).filter(function (v) { return v !== null && v !== undefined; });
+    if (fn === 'MIN') return vals.length ? vals.reduce(function (a, b) { return a < b ? a : b; }) : null;
+    if (fn === 'MAX') return vals.length ? vals.reduce(function (a, b) { return a > b ? a : b; }) : null;
+    const nums = vals.map(Number);
+    if (fn === 'SUM') return nums.length ? nums.reduce(function (a, b) { return a + b; }, 0) : null;
+    if (fn === 'AVG') return nums.length ? (nums.reduce(function (a, b) { return a + b; }, 0) / nums.length) : null;
+    throw new SQLError("Unknown function " + fn);
+  }
+
+  const API = { run: run, tokenize: tokenize, SQLError: SQLError };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  global.MiniSQL = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* ============================================================
+   Tatami SQL — exercise generator, explainer, diagnoser.
+   Pure logic (no DOM). Attaches to window.SQLGen and exports
+   for node testing. Generators take a ctx = { run, DB } so they
+   can validate that each generated exercise actually returns
+   sensible rows before handing it to the learner.
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  /* ---------- tiny seedable RNG ---------- */
+  function makeRng(seed) { let s = (seed >>> 0) || 1; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+  function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
+  function pickN(rng, arr, n) { const a = arr.slice(), out = []; while (out.length < n && a.length) { out.push(a.splice(Math.floor(rng() * a.length), 1)[0]); } return out; }
+
+  /* ---------- friendly column phrasing ---------- */
+  const COL_FRIENDLY = {
+    name: 'name', belt: 'belt', age: 'age', monthly_fee: 'monthly fee', joined_year: 'year they joined',
+    discipline: 'discipline', day: 'day', instructor: 'instructor', sessions: 'number of sessions',
+    member_id: 'member id', class_id: 'class id',
+  };
+  const ENTITY = { members: 'member', classes: 'class', attendance: 'attendance record' };
+  const MEMBER_COLS = ['name', 'belt', 'age', 'monthly_fee', 'joined_year'];
+  const CLASS_COLS = ['class_id', 'name', 'discipline', 'day', 'instructor'];
+
+  // value pools chosen so filters split the data nicely (never empty / never everything)
+  const BELTS2 = ['white', 'blue'];           // belts with >1 member
+  const BELTS_ALL = ['white', 'blue', 'purple', 'brown', 'black'];
+  const AGE_PIVOTS = [25, 27, 30, 33, 35, 40];
+  const FEE_VALUES = [50, 60, 75];
+  const YEAR_PIVOTS = [2018, 2020, 2022, 2023];
+  const DISCIPLINES = ['BJJ', 'Judo', 'Wrestling'];
+  const ALIASES = ['fighter', 'student', 'athlete', 'grappler', 'rank', 'years_in'];
+
+  function fc(c) { return COL_FRIENDLY[c] || c; }
+
+  /* ============================================================
+     GENERATORS  —  GEN[belt][tierIndex] = array of template fns
+     Each template(rng) -> { prompt, sol, ordered?, requireColumns? }
+     ============================================================ */
+  const GEN = {
+    white: [
+      [ // tier 1 — one column
+        function (rng) { const t = pick(rng, ['members', 'classes', 'attendance']); const cols = t === 'members' ? MEMBER_COLS : (t === 'classes' ? CLASS_COLS : ['member_id', 'class_id', 'sessions']); const c = pick(rng, cols); return { prompt: 'Show the <b>' + fc(c) + '</b> of every ' + ENTITY[t] + '.', sol: 'SELECT ' + c + ' FROM ' + t }; },
+      ],
+      [ // tier 2 — two columns
+        function (rng) { const t = pick(rng, ['members', 'classes']); const cols = t === 'members' ? MEMBER_COLS : CLASS_COLS; const two = pickN(rng, cols, 2); return { prompt: 'Show the <b>' + fc(two[0]) + '</b> and <b>' + fc(two[1]) + '</b> of every ' + ENTITY[t] + '.', sol: 'SELECT ' + two.join(', ') + ' FROM ' + t }; },
+      ],
+      [ // tier 3 — all columns, or three columns
+        function (rng) { const t = pick(rng, ['members', 'classes', 'attendance']); return { prompt: 'Show <b>every column</b> for every ' + ENTITY[t] + '.', sol: 'SELECT * FROM ' + t }; },
+        function (rng) { const cols = pickN(rng, MEMBER_COLS, 3); return { prompt: 'Show the <b>' + fc(cols[0]) + '</b>, <b>' + fc(cols[1]) + '</b> and <b>' + fc(cols[2]) + '</b> of every member.', sol: 'SELECT ' + cols.join(', ') + ' FROM members' }; },
+      ],
+      [ // tier 4 — aliases
+        function (rng) { const c = pick(rng, ['name', 'belt', 'age']); const a = pick(rng, ALIASES); return { prompt: 'Show each member\u2019s <b>' + fc(c) + '</b>, but label the column <b>' + a + '</b>.', sol: 'SELECT ' + c + ' AS ' + a + ' FROM members', requireColumns: [a] }; },
+        function (rng) { const a1 = pick(rng, ['fighter', 'student', 'athlete']); return { prompt: 'Show each member\u2019s name labelled <b>' + a1 + '</b>, plus their belt labelled <b>rank</b>.', sol: 'SELECT name AS ' + a1 + ', belt AS rank FROM members', requireColumns: [a1, 'rank'] }; },
+      ],
+    ],
+
+    blue: [
+      [ // tier 1 — single condition
+        function (rng) { const b = pick(rng, BELTS_ALL); return { prompt: 'Show the <b>names</b> of members who are <b>' + b + '</b> belts.', sol: "SELECT name FROM members WHERE belt = '" + b + "'" }; },
+        function (rng) { const v = pick(rng, AGE_PIVOTS); const dir = pick(rng, [['older than', '>'], ['younger than', '<']]); return { prompt: 'Show the <b>names</b> of members <b>' + dir[0] + ' ' + v + '</b>.', sol: 'SELECT name FROM members WHERE age ' + dir[1] + ' ' + v }; },
+        function (rng) { const v = pick(rng, FEE_VALUES); const dir = pick(rng, [['above', '>'], ['below', '<'], ['exactly', '=']]); return { prompt: 'Show the <b>names</b> of members whose monthly fee is <b>' + dir[0] + ' ' + v + '</b>.', sol: 'SELECT name FROM members WHERE monthly_fee ' + dir[1] + ' ' + v }; },
+      ],
+      [ // tier 2 — two conditions (AND / OR)
+        function (rng) { const b = pick(rng, BELTS2); const v = pick(rng, [27, 30, 33]); const dir = pick(rng, [['older than', '>'], ['younger than', '<']]); return { prompt: 'Show the <b>names</b> of <b>' + b + '</b> belts who are <b>' + dir[0] + ' ' + v + '</b>.', sol: "SELECT name FROM members WHERE belt = '" + b + "' AND age " + dir[1] + ' ' + v }; },
+        function (rng) { const two = pickN(rng, BELTS_ALL, 2); return { prompt: 'Show the <b>names</b> of members who are <b>' + two[0] + '</b> or <b>' + two[1] + '</b> belts.', sol: "SELECT name FROM members WHERE belt = '" + two[0] + "' OR belt = '" + two[1] + "'" }; },
+        function (rng) { const lo = pick(rng, [24, 27, 30]); const hi = pick(rng, [35, 40, 42]); return { prompt: 'Show the <b>name and age</b> of members <b>older than ' + lo + '</b> and <b>younger than ' + hi + '</b>.', sol: 'SELECT name, age FROM members WHERE age > ' + lo + ' AND age < ' + hi }; },
+      ],
+      [ // tier 3 — IN / BETWEEN / LIKE
+        function (rng) { const three = pickN(rng, BELTS_ALL, 3); return { prompt: 'Show the <b>names</b> of members whose belt is one of: <b>' + three.join(', ') + '</b>.', sol: "SELECT name FROM members WHERE belt IN ('" + three.join("','") + "')" }; },
+        function (rng) { const opt = pick(rng, [['age', 24, 32], ['joined_year', 2019, 2022], ['monthly_fee', 50, 60]]); return { prompt: 'Show the <b>name and ' + fc(opt[0]) + '</b> of members whose ' + fc(opt[0]) + ' is <b>between ' + opt[1] + ' and ' + opt[2] + '</b>.', sol: 'SELECT name, ' + opt[0] + ' FROM members WHERE ' + opt[0] + ' BETWEEN ' + opt[1] + ' AND ' + opt[2] }; },
+        function (rng) { const L = pick(rng, ['K', 'S', 'N', 'L', 'M', 'T', 'E', 'J']); return { prompt: 'Show the <b>names</b> of members whose name <b>starts with \u201c' + L + '\u201d</b>.', sol: "SELECT name FROM members WHERE name LIKE '" + L + "%'" }; },
+      ],
+      [ // tier 4 — combined / NOT / parens
+        function (rng) { const two = pickN(rng, BELTS_ALL, 2); const v = pick(rng, [28, 31, 35]); return { prompt: 'Show the <b>names</b> of members who are <b>' + two[0] + '</b> or <b>' + two[1] + '</b> belts <b>and</b> are <b>older than ' + v + '</b>.', sol: "SELECT name FROM members WHERE (belt = '" + two[0] + "' OR belt = '" + two[1] + "') AND age > " + v }; },
+        function (rng) { const b = pick(rng, BELTS2); return { prompt: 'Show the <b>name and belt</b> of members who are <b>not</b> <b>' + b + '</b> belts.', sol: "SELECT name, belt FROM members WHERE belt != '" + b + "'" }; },
+        function (rng) { const lo = pick(rng, [25, 28]); const hi = pick(rng, [40, 42]); const b = pick(rng, BELTS_ALL); return { prompt: 'Show the <b>name, belt and age</b> of members <b>aged between ' + lo + ' and ' + hi + '</b> who are <b>not ' + b + '</b> belts.', sol: "SELECT name, belt, age FROM members WHERE age BETWEEN " + lo + ' AND ' + hi + " AND belt != '" + b + "'" }; },
+      ],
+    ],
+
+    purple: [
+      [ // tier 1 — ORDER BY one column (unique-valued cols only -> deterministic)
+        function (rng) { const o = pick(rng, [['age', 'ASC', 'youngest first'], ['age', 'DESC', 'oldest first'], ['name', 'ASC', 'in alphabetical order'], ['name', 'DESC', 'in reverse alphabetical order']]); return { prompt: 'Show each member\u2019s <b>name and ' + fc(o[0]) + '</b>, <b>' + o[2] + '</b>.', sol: 'SELECT name, ' + o[0] + ' FROM members ORDER BY ' + o[0] + ' ' + o[1], ordered: true }; },
+        function (rng) { const o = pick(rng, [['DESC', 'most sessions first'], ['ASC', 'fewest sessions first']]); return { prompt: 'Show each attendance record\u2019s <b>member_id and sessions</b>, <b>' + o[1] + '</b>.', sol: 'SELECT member_id, sessions FROM attendance ORDER BY sessions ' + o[0], ordered: true }; },
+        function (rng) { const o = pick(rng, [['ASC', 'earliest join first'], ['DESC', 'most recent join first']]); return { prompt: 'Show each member\u2019s <b>name and joined_year</b>, <b>' + o[1] + '</b> (break ties by name A\u2013Z).', sol: 'SELECT name, joined_year FROM members ORDER BY joined_year ' + o[0] + ', name ASC', ordered: true }; },
+      ],
+      [ // tier 2 — top N (ORDER BY + LIMIT)
+        function (rng) { const n = pick(rng, [2, 3, 4]); const o = pick(rng, [['age', 'DESC', 'oldest'], ['age', 'ASC', 'youngest']]); return { prompt: 'Show the <b>' + n + ' ' + o[2] + '</b> members \u2014 <b>name and age</b>.', sol: 'SELECT name, age FROM members ORDER BY age ' + o[1] + ' LIMIT ' + n, ordered: true }; },
+      ],
+      [ // tier 3 — DISTINCT, or WHERE + ORDER BY
+        function (rng) { const c = pick(rng, ['belt', 'monthly_fee', 'joined_year']); return { prompt: 'List the <b>distinct ' + fc(c) + ' values</b> among members.', sol: 'SELECT DISTINCT ' + c + ' FROM members' }; },
+        function (rng) { const b = pick(rng, BELTS2); const o = pick(rng, [['DESC', 'oldest first'], ['ASC', 'youngest first']]); return { prompt: 'Among <b>' + b + '</b> belts, show <b>name and age</b>, <b>' + o[1] + '</b>.', sol: "SELECT name, age FROM members WHERE belt = '" + b + "' ORDER BY age " + o[0], ordered: true }; },
+      ],
+      [ // tier 4 — WHERE + ORDER + LIMIT, or multi-key
+        function (rng) { const v = pick(rng, [25, 28, 30]); const n = pick(rng, [2, 3]); return { prompt: 'Among members <b>older than ' + v + '</b>, show the <b>' + n + ' oldest</b> \u2014 <b>name and age</b>.', sol: 'SELECT name, age FROM members WHERE age > ' + v + ' ORDER BY age DESC LIMIT ' + n, ordered: true }; },
+        function (rng) { const d = pick(rng, ['DESC', 'ASC']); const dd = d === 'DESC' ? 'highest first' : 'lowest first'; return { prompt: 'Show <b>name, monthly_fee and age</b> sorted by <b>monthly fee ' + dd + '</b>, breaking ties by <b>name (A\u2013Z)</b>.', sol: 'SELECT name, monthly_fee, age FROM members ORDER BY monthly_fee ' + d + ', name ASC', ordered: true }; },
+      ],
+    ],
+
+    brown: [
+      [ // tier 1 — single aggregate over a whole table
+        function (rng) { const t = pick(rng, ['members', 'classes']); return { prompt: 'How many <b>' + ENTITY[t] + 's</b> are there in total?', sol: 'SELECT COUNT(*) FROM ' + t }; },
+        function (rng) { const a = pick(rng, [['AVG', 'age', 'average age'], ['MAX', 'age', 'oldest age'], ['MIN', 'age', 'youngest age'], ['AVG', 'monthly_fee', 'average monthly fee'], ['MAX', 'monthly_fee', 'highest monthly fee'], ['SUM', 'monthly_fee', 'total monthly fee']]); return { prompt: 'What is the <b>' + a[2] + '</b> across all members?', sol: 'SELECT ' + a[0] + '(' + a[1] + ') FROM members' }; },
+      ],
+      [ // tier 2 — aggregate + WHERE
+        function (rng) { const b = pick(rng, BELTS_ALL); return { prompt: 'How many members are <b>' + b + '</b> belts?', sol: "SELECT COUNT(*) FROM members WHERE belt = '" + b + "'" }; },
+        function (rng) { const b = pick(rng, BELTS2); const a = pick(rng, [['AVG', 'age', 'average age'], ['MAX', 'age', 'oldest age']]); return { prompt: 'What is the <b>' + a[2] + '</b> among <b>' + b + '</b> belts?', sol: 'SELECT ' + a[0] + '(' + a[1] + ") FROM members WHERE belt = '" + b + "'" }; },
+        function (rng) { const y = pick(rng, [2018, 2020, 2022]); return { prompt: 'What is the <b>highest monthly fee</b> among members who <b>joined after ' + y + '</b>?', sol: 'SELECT MAX(monthly_fee) FROM members WHERE joined_year > ' + y }; },
+      ],
+      [ // tier 3 — GROUP BY
+        function (rng) { const c = pick(rng, ['belt', 'monthly_fee', 'joined_year']); return { prompt: 'Count the members in <b>each ' + fc(c) + '</b> \u2014 show ' + fc(c) + ' and the count.', sol: 'SELECT ' + c + ', COUNT(*) FROM members GROUP BY ' + c }; },
+        function (rng) { const a = pick(rng, [['SUM', 'monthly_fee', 'total monthly fee'], ['AVG', 'age', 'average age']]); return { prompt: 'Show the <b>' + a[2] + ' per belt</b> \u2014 belt and the value.', sol: 'SELECT belt, ' + a[0] + '(' + a[1] + ') FROM members GROUP BY belt' }; },
+        function (rng) { return { prompt: 'Show the <b>total sessions per member</b> \u2014 member_id and the total.', sol: 'SELECT member_id, SUM(sessions) FROM attendance GROUP BY member_id' }; },
+      ],
+      [ // tier 4 — GROUP BY + HAVING / + ORDER + LIMIT
+        function (rng) { const n = pick(rng, [1, 2]); return { prompt: 'Which belts have <b>more than ' + n + ' member' + (n > 1 ? 's' : '') + '</b>? Show belt and the count.', sol: 'SELECT belt, COUNT(*) AS n FROM members GROUP BY belt HAVING COUNT(*) > ' + n }; },
+        function (rng) { return { prompt: 'Which belt has the <b>most members</b>? Show belt and the count.', sol: 'SELECT belt, COUNT(*) AS n FROM members GROUP BY belt ORDER BY n DESC LIMIT 1', ordered: true }; },
+        function (rng) { const v = pick(rng, [30, 35]); return { prompt: 'Which belts have an <b>average age above ' + v + '</b>? Show belt and the average age.', sol: 'SELECT belt, AVG(age) AS a FROM members GROUP BY belt HAVING AVG(age) > ' + v }; },
+        function (rng) { const v = pick(rng, [80, 100, 130]); return { prompt: 'Which belts <b>collect more than ' + v + '</b> in total monthly fees? Show belt and the total.', sol: 'SELECT belt, SUM(monthly_fee) AS s FROM members GROUP BY belt HAVING SUM(monthly_fee) > ' + v }; },
+      ],
+    ],
+
+    black: [
+      [ // tier 1 — simple INNER JOIN
+        function (rng) { return { prompt: 'Show each attendance record as the <b>member name</b> and the <b>number of sessions</b>.', sol: 'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id' }; },
+        function (rng) { return { prompt: 'Show each attendance record as the <b>class name</b> and the <b>number of sessions</b>.', sol: 'SELECT classes.name, attendance.sessions FROM attendance INNER JOIN classes ON attendance.class_id = classes.class_id' }; },
+        function (rng) { return { prompt: 'Show each attendance record as the <b>member name</b> and their <b>belt</b>.', sol: 'SELECT members.name, members.belt FROM attendance INNER JOIN members ON attendance.member_id = members.member_id' }; },
+        function (rng) { return { prompt: 'Show each attendance record as the <b>class name</b> and the <b>day</b> it runs.', sol: 'SELECT classes.name, classes.day FROM attendance INNER JOIN classes ON attendance.class_id = classes.class_id' }; },
+        function (rng) { return { prompt: 'Show each attendance record as the <b>instructor</b> and the <b>number of sessions</b>.', sol: 'SELECT classes.instructor, attendance.sessions FROM attendance INNER JOIN classes ON attendance.class_id = classes.class_id' }; },
+      ],
+      [ // tier 2 — INNER JOIN + WHERE / ORDER + LIMIT
+        function (rng) { const n = pick(rng, [3, 4, 5]); return { prompt: 'Show the <b>' + n + ' attendance records with the most sessions</b> \u2014 member name and sessions.', sol: 'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id ORDER BY attendance.sessions DESC LIMIT ' + n, ordered: true }; },
+        function (rng) { const v = pick(rng, [7, 9, 12]); return { prompt: 'Show <b>member name and sessions</b> for attendance records with <b>more than ' + v + ' sessions</b>.', sol: 'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id WHERE attendance.sessions > ' + v }; },
+      ],
+      [ // tier 3 — INNER JOIN + GROUP BY
+        function (rng) { return { prompt: 'Show the <b>total sessions per member</b> (by name) \u2014 name and total.', sol: 'SELECT members.name, SUM(attendance.sessions) AS total FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
+        function (rng) { return { prompt: 'Show the <b>total sessions per discipline</b> \u2014 discipline and total.', sol: 'SELECT classes.discipline, SUM(attendance.sessions) AS total FROM classes INNER JOIN attendance ON classes.class_id = attendance.class_id GROUP BY classes.discipline' }; },
+        function (rng) { return { prompt: 'Show the <b>total sessions per class</b> (by class name) \u2014 name and total.', sol: 'SELECT classes.name, SUM(attendance.sessions) AS total FROM classes INNER JOIN attendance ON classes.class_id = attendance.class_id GROUP BY classes.name' }; },
+        function (rng) { return { prompt: 'Show <b>how many attendance records each member has</b> \u2014 name and the count.', sol: 'SELECT members.name, COUNT(*) AS n FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
+        function (rng) { return { prompt: 'Which <b>member</b> has attended the <b>most sessions in total</b>? Show name and total.', sol: 'SELECT members.name, SUM(attendance.sessions) AS total FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name ORDER BY total DESC LIMIT 1', ordered: true }; },
+      ],
+      [ // tier 4 — LEFT JOIN / IS NULL
+        function (rng) { return { prompt: 'Which member has <b>never attended</b> any class? (name)', sol: 'SELECT members.name FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL' }; },
+        function (rng) { return { prompt: 'Show the <b>name and belt</b> of any member who has <b>never attended</b> a class.', sol: 'SELECT members.name, members.belt FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL' }; },
+        function (rng) { return { prompt: 'Show <b>every member\u2019s name and total sessions</b>, including members who never attended (their total shows as NULL).', sol: 'SELECT members.name, SUM(attendance.sessions) AS total FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
+        function (rng) { return { prompt: 'Show <b>every member\u2019s name and how many session records they have</b>, counting 0 for those who never attended.', sol: 'SELECT members.name, COUNT(attendance.sessions) AS n FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
+        function (rng) { return { prompt: 'Show <b>every member\u2019s name and their single highest session count</b>, including never-attended (NULL).', sol: 'SELECT members.name, MAX(attendance.sessions) AS top FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
+      ],
+    ],
+  };
+
+  /* ---------- validate + generate ---------- */
+  function exerciseOk(ex, ctx) {
+    try {
+      const r = ctx.run(ex.sol, ctx.DB);
+      if (!r.rows.length) return false;             // never hand out an empty result
+      if (r.rows.length > 9 && !/GROUP BY|DISTINCT/i.test(ex.sol) && /WHERE|LIMIT/i.test(ex.sol)) return false; // filter that does nothing
+      return true;
+    } catch (e) { return false; }
+  }
+  function genExercise(belt, tier, rng, ctx) {
+    const tmpls = GEN[belt][tier];
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const ex = pick(rng, tmpls)(rng);
+      if (exerciseOk(ex, ctx)) { ex.belt = belt; ex.tier = tier + 1; return ex; }
+    }
+    const ex = tmpls[0](rng); ex.belt = belt; ex.tier = tier + 1; return ex; // fallback
+  }
+  // A fixed ladder: 5 per tier (4 tiers) = 20, progressively harder.
+  // Guarantees exactly 20: covers each template once, then distinct-fills,
+  // then (last resort) allows a repeat so the app always gets a full ladder.
+  function genLadder(belt, seed, ctx) {
+    const rng = makeRng(seed);
+    const out = [];
+    for (let tier = 0; tier < 4; tier++) {
+      const tmpls = GEN[belt][tier];
+      const seen = {}; const bucket = [];
+      // pass 1: one valid, distinct exercise per template (in order)
+      for (let ti = 0; ti < tmpls.length && bucket.length < 5; ti++) {
+        for (let a = 0; a < 25; a++) { const ex = tmpls[ti](rng); if (exerciseOk(ex, ctx) && !seen[ex.sol]) { ex.belt = belt; ex.tier = tier + 1; seen[ex.sol] = 1; bucket.push(ex); break; } }
+      }
+      // pass 2: random distinct fill
+      let guard = 0;
+      while (bucket.length < 5 && guard < 150) { guard++; const ex = genExercise(belt, tier, rng, ctx); if (seen[ex.sol]) continue; seen[ex.sol] = 1; bucket.push(ex); }
+      // pass 3: allow repeats only if a tier is inherently small
+      guard = 0;
+      while (bucket.length < 5 && guard < 40) { guard++; bucket.push(genExercise(belt, tier, rng, ctx)); }
+      for (const e of bucket) out.push(e);
+    }
+    return out;
+  }
+
+  /* ============================================================
+     describeSQL — plain-English, clause-by-clause, in EXECUTION
+     order (teaches the order question directly).
+     ============================================================ */
+  function sliceClauses(sql) {
+    const s = sql.replace(/\s+/g, ' ').trim();
+    const up = s.toUpperCase();
+    const marks = [];
+    [' WHERE ', ' GROUP BY ', ' HAVING ', ' ORDER BY ', ' LIMIT '].forEach(function (kw) {
+      const i = up.indexOf(kw); if (i >= 0) marks.push({ kw: kw.trim(), at: i });
+    });
+    marks.sort(function (a, b) { return a.at - b.at; });
+    const selFrom = /^SELECT\s+(.*?)\s+FROM\s+(.*)$/i.exec(marks.length ? s.slice(0, marks[0].at) : s);
+    const out = { select: '', from: '', joins: [], where: '', group: '', having: '', order: '', limit: '' };
+    if (selFrom) { out.select = selFrom[1].trim(); out.fromFull = selFrom[2].trim(); }
+    // split fromFull into base table + join clauses (consume optional INNER/LEFT prefix
+    // so we don't also split at the space inside "LEFT JOIN")
+    if (out.fromFull) {
+      const fs = out.fromFull;
+      const joinRe = /(?:INNER\s+|LEFT\s+)?JOIN\s+/gi;
+      const starts = []; let jm;
+      while ((jm = joinRe.exec(fs))) starts.push(jm.index);
+      if (!starts.length) { out.from = fs.trim(); }
+      else {
+        out.from = fs.slice(0, starts[0]).trim();
+        for (let i = 0; i < starts.length; i++) {
+          const end = (i + 1 < starts.length) ? starts[i + 1] : fs.length;
+          out.joins.push(fs.slice(starts[i], end).trim());
+        }
+      }
+    }
+    marks.forEach(function (m, i) {
+      const start = m.at + m.kw.length + 2;
+      const end = (i + 1 < marks.length) ? marks[i + 1].at : s.length;
+      const val = s.slice(start, end).trim();
+      if (m.kw === 'WHERE') out.where = val;
+      else if (m.kw === 'GROUP BY') out.group = val;
+      else if (m.kw === 'HAVING') out.having = val;
+      else if (m.kw === 'ORDER BY') out.order = val;
+      else if (m.kw === 'LIMIT') out.limit = val;
+    });
+    return out;
+  }
+
+  function describeSQL(sql) {
+    const c = sliceClauses(sql);
+    const steps = [];
+    // execution order: FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT
+    steps.push({ k: 'FROM', t: 'Start with the <code>' + c.from + '</code> table \u2014 this is the data you read from.' });
+    c.joins.forEach(function (j) {
+      const isLeft = /^LEFT/i.test(j);
+      const m = /JOIN\s+(\w+)\s+ON\s+([\s\S]*)$/i.exec(j);
+      const tbl = m ? m[1] : j; const on = m ? m[2].trim() : '';
+      steps.push({ k: isLeft ? 'LEFT JOIN' : 'JOIN', t: (isLeft ? 'Attach <code>' + tbl + '</code> where <code>' + on + '</code> matches, but <b>keep every left-hand row even with no match</b> (gaps become NULL).' : 'Attach rows from <code>' + tbl + '</code> wherever <code>' + on + '</code> matches \u2014 now you can use columns from both tables.') });
+    });
+    if (c.where) steps.push({ k: 'WHERE', t: 'Keep only rows where <code>' + c.where + '</code>. (Runs <b>before</b> any grouping or sorting.)' });
+    if (c.group) steps.push({ k: 'GROUP BY', t: 'Bucket the surviving rows by <code>' + c.group + '</code> \u2014 one output row per bucket.' });
+    if (c.having) steps.push({ k: 'HAVING', t: 'Drop buckets that fail <code>' + c.having + '</code>. (HAVING filters groups; WHERE filters rows.)' });
+    steps.push({ k: 'SELECT', t: 'Now choose what comes out: <code>' + c.select + '</code>' + (/COUNT|SUM|AVG|MIN|MAX/i.test(c.select) ? ' \u2014 the aggregate squashes each bucket to one value.' : '.') });
+    if (c.order) steps.push({ k: 'ORDER BY', t: 'Sort the result by <code>' + c.order + '</code>.' });
+    if (c.limit) steps.push({ k: 'LIMIT', t: 'Finally, keep only the first <code>' + c.limit + '</code> row(s).' });
+    return steps;
+  }
+
+  /* ============================================================
+     diagnose — why was the learner's attempt wrong?
+     ============================================================ */
+  function diagnose(userSql, ex, ctx) {
+    const notes = [];
+    const sol = ex.sol; const u = (userSql || '').trim();
+    let got = null, err = null;
+    try { got = ctx.run(u, ctx.DB); } catch (e) { err = e.message; }
+    const exp = ctx.run(sol, ctx.DB);
+
+    if (err) {
+      notes.push('Your query didn\u2019t run \u2014 the engine said: <em>' + escapeHtml(err) + '</em>');
+    } else {
+      const gc = got.columns.length, ec = exp.columns.length;
+      if (gc !== ec) notes.push('You returned <b>' + gc + ' column' + (gc === 1 ? '' : 's') + '</b>; the answer has <b>' + ec + '</b>. Check your <code>SELECT</code> list.');
+      if (got.rows.length !== exp.rows.length) notes.push('You returned <b>' + got.rows.length + ' row' + (got.rows.length === 1 ? '' : 's') + '</b>; the answer has <b>' + exp.rows.length + '</b>.');
+      else if (gc === ec && ex.ordered) notes.push('Right rows, but possibly the <b>wrong order</b> \u2014 check your <code>ORDER BY</code> direction.');
+    }
+    // structural keyword hints
+    const has = function (kw, str) { return new RegExp('\\b' + kw.replace(/[*()]/g, '\\$&') + '\\b', 'i').test(str); };
+    const needsKw = function (kw, label) { if (has(kw, sol) && !has(kw, u)) notes.push(label); };
+    needsKw('JOIN', 'This task spans two tables \u2014 you need a <code>JOIN \u2026 ON</code> to combine them.');
+    needsKw('GROUP BY', 'To get one row per group, you need <code>GROUP BY</code>.');
+    needsKw('WHERE', 'You\u2019re missing a <code>WHERE</code> filter.');
+    needsKw('ORDER BY', 'The task asks for a specific order \u2014 add <code>ORDER BY</code>.');
+    needsKw('LIMIT', 'Keep only the top rows with <code>LIMIT</code>.');
+    needsKw('DISTINCT', 'Remove duplicates with <code>DISTINCT</code>.');
+    needsKw('HAVING', 'Filter the groups with <code>HAVING</code> (not WHERE).');
+    if (has('LEFT JOIN', sol) && has('INNER JOIN', u)) notes.push('An <code>INNER JOIN</code> drops the very rows you need here \u2014 switch to <code>LEFT JOIN</code> so unmatched rows survive as NULL.');
+    if (!notes.length) notes.push('Some values differ from the expected answer \u2014 compare your result with the solution below.');
+    return notes;
+  }
+
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+
+  const API = { makeRng: makeRng, genExercise: genExercise, genLadder: genLadder, describeSQL: describeSQL, diagnose: diagnose, GEN: GEN };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  global.SQLGen = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* ===== Dataset (the dojo) ===== */
+const DB = {
+  members: [
+    { member_id: 1, name: 'Kira Tan',      belt: 'blue',   age: 28, monthly_fee: 60, joined_year: 2021 },
+    { member_id: 2, name: 'Sam de Vries',  belt: 'white',  age: 34, monthly_fee: 60, joined_year: 2023 },
+    { member_id: 3, name: 'Noa Park',      belt: 'purple', age: 31, monthly_fee: 75, joined_year: 2019 },
+    { member_id: 4, name: 'Liam Wolf',     belt: 'white',  age: 22, monthly_fee: 50, joined_year: 2024 },
+    { member_id: 5, name: 'Mara Bakker',   belt: 'brown',  age: 39, monthly_fee: 75, joined_year: 2017 },
+    { member_id: 6, name: 'Tariq Aziz',    belt: 'blue',   age: 26, monthly_fee: 60, joined_year: 2022 },
+    { member_id: 7, name: 'Eva Smit',      belt: 'white',  age: 45, monthly_fee: 50, joined_year: 2024 },
+    { member_id: 8, name: 'Jonas Berg',    belt: 'black',  age: 41, monthly_fee: 90, joined_year: 2012 },
+  ],
+  classes: [
+    { class_id: 10, name: 'Morning Gi',       discipline: 'BJJ',       day: 'Mon', instructor: 'Jonas Berg' },
+    { class_id: 11, name: 'No-Gi Flow',       discipline: 'BJJ',       day: 'Wed', instructor: 'Noa Park' },
+    { class_id: 12, name: 'Judo Basics',      discipline: 'Judo',      day: 'Tue', instructor: 'Mara Bakker' },
+    { class_id: 13, name: 'Wrestling Drills', discipline: 'Wrestling', day: 'Thu', instructor: 'Jonas Berg' },
+  ],
+  attendance: [
+    { member_id: 1, class_id: 10, sessions: 12 }, { member_id: 1, class_id: 11, sessions: 8 },
+    { member_id: 2, class_id: 10, sessions: 4 },  { member_id: 3, class_id: 11, sessions: 20 },
+    { member_id: 3, class_id: 12, sessions: 6 },  { member_id: 4, class_id: 13, sessions: 15 },
+    { member_id: 5, class_id: 12, sessions: 10 }, { member_id: 6, class_id: 10, sessions: 9 },
+    { member_id: 6, class_id: 13, sessions: 7 },  { member_id: 8, class_id: 10, sessions: 25 },
+  ],
+};
+const SCHEMA = {
+  members: ['member_id', 'name', 'belt', 'age', 'monthly_fee', 'joined_year'],
+  classes: ['class_id', 'name', 'discipline', 'day', 'instructor'],
+  attendance: ['member_id', 'class_id', 'sessions'],
+};
+
+const BELTS = ['white', 'blue', 'purple', 'brown', 'black'];
+const BELT_COLORS = { white: '#E8E6DF', blue: '#3B82F6', purple: '#8B5CF6', brown: '#8A5A2B', black: '#2B2F36' };
+const BELT_META = {
+  white:  { title: 'Reading the mat',   kicker: 'SELECT \u00b7 FROM', intro: 'Pick a table, pick which columns you want back. That is the whole of SELECT and FROM.' },
+  blue:   { title: 'Filtering rows',    kicker: 'WHERE',             intro: 'Keep only the members you care about. WHERE tests every row and lets the matching ones through.' },
+  purple: { title: 'Sort & trim',       kicker: 'ORDER BY \u00b7 LIMIT \u00b7 DISTINCT', intro: 'Control the order of your results and how many you keep. Sort first, then cut.' },
+  brown:  { title: 'Summarising',       kicker: 'COUNT \u00b7 GROUP BY', intro: 'Stop listing rows and start counting them. Aggregates squash many rows into one number.' },
+  black:  { title: 'Combining tables',  kicker: 'JOIN',              intro: 'Real data is split across tables. JOIN stitches them back together on a shared key.' },
+};
+const TIER_LABELS = ['I \u00b7 basics', 'II', 'III', 'IV \u00b7 toughest'];
+
+/* ===== Briefings ===== */
+const BRIEFING = {
+  white: {
+    cmds: [['SELECT', 'choose which columns come back'], ['FROM', 'choose which table to read'], ['*', 'shorthand for \u201call columns\u201d'], ['AS', 'rename a column in the output'], [', (comma)', 'separates the columns you list']],
+    ties: 'This is the skeleton every query is built on. Everything in later belts just bolts extra lines onto <code>SELECT \u2026 FROM \u2026</code>.',
+    examples: [['SELECT name FROM members', 'one column from the members table'], ['SELECT name, belt FROM members', 'two columns, separated by a comma'], ['SELECT * FROM classes', 'every column at once']],
+  },
+  blue: {
+    cmds: [['WHERE', 'keep only rows that pass a test'], ['= != < > <= >=', 'compare values'], ['AND / OR / NOT', 'combine conditions'], ['IN (\u2026)', 'match any value in a list'], ['BETWEEN \u2026 AND \u2026', 'match a range'], ['LIKE', 'text pattern; % = anything']],
+    ties: 'WHERE slots in right after FROM. Everything from white belt still applies \u2014 you\u2019re just filtering the rows before they come back.',
+    examples: [["SELECT name FROM members WHERE belt = 'white'", 'one condition'], ["SELECT name FROM members WHERE belt = 'blue' AND age < 30", 'two conditions with AND'], ["SELECT name FROM members WHERE name LIKE 'M%'", 'names starting with M']],
+  },
+  purple: {
+    cmds: [['ORDER BY', 'sort the results by a column'], ['ASC / DESC', 'low\u2192high (default) or high\u2192low'], ['LIMIT', 'keep only the first N rows'], ['DISTINCT', 'remove duplicate rows']],
+    ties: 'These run <i>after</i> WHERE has filtered. The rule that trips people up: <b>sort first, then cut</b> \u2014 \u201ctop 3 oldest\u201d only works because ORDER BY happens before LIMIT.',
+    examples: [['SELECT name, age FROM members ORDER BY age DESC', 'oldest first'], ['SELECT name, age FROM members ORDER BY age DESC LIMIT 3', 'the 3 oldest'], ['SELECT DISTINCT belt FROM members', 'each belt once']],
+  },
+  brown: {
+    cmds: [['COUNT(*)', 'how many rows'], ['SUM / AVG', 'add up / average a column'], ['MIN / MAX', 'smallest / largest value'], ['GROUP BY', 'split rows into buckets first'], ['HAVING', 'filter the buckets afterwards']],
+    ties: 'WHERE filters rows <i>before</i> grouping; GROUP BY makes buckets; the aggregate squashes each bucket to one number; HAVING filters those buckets. Same <code>SELECT\u2026FROM\u2026WHERE</code>, with grouping added.',
+    examples: [['SELECT COUNT(*) FROM members', 'count all members'], ['SELECT belt, COUNT(*) FROM members GROUP BY belt', 'count per belt'], ['SELECT belt, COUNT(*) AS n FROM members GROUP BY belt HAVING COUNT(*) > 1', 'only belts with 2+ members']],
+  },
+  black: {
+    cmds: [['INNER JOIN \u2026 ON', 'combine two tables on a shared key (matches only)'], ['LEFT JOIN \u2026 ON', 'keep every left row, even unmatched (NULL gaps)'], ['table.column', 'say which table a column comes from'], ['IS NULL', 'test for a missing value']],
+    ties: 'A JOIN builds one wide combined table from two. After that, WHERE, GROUP BY and ORDER BY \u2014 everything from earlier belts \u2014 works exactly the same on the joined result.',
+    examples: [['SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id', 'names + sessions'], ['SELECT members.name, SUM(attendance.sessions) AS total FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name', 'total sessions per member'], ['SELECT members.name FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL', 'who never attended']],
+  },
+};
+const BELT_SUMMARY = {
+  white: 'Think of a table as a grid. <b>FROM</b> chooses the grid; <b>SELECT</b> chooses which columns come back. <code>*</code> means \u201call of them\u201d. Every later belt is this pattern with more steps.',
+  blue:  'WHERE is a sieve: the database tests each row and drops the ones that fail. <b>AND</b> needs all tests true, <b>OR</b> needs one. <b>IN</b>, <b>BETWEEN</b> and <b>LIKE</b> are shorthands for tests you could write the long way.',
+  purple:'They run in a fixed order: <b>ORDER BY</b> arranges the rows, then <b>LIMIT</b> slices the top N. That sequence is why \u201ctop 3 oldest\u201d works. <b>DISTINCT</b> collapses identical rows into one.',
+  brown: '<b>GROUP BY</b> sorts rows into buckets that share a value; an aggregate then crushes each bucket to a single number. <b>WHERE</b> filters rows before grouping; <b>HAVING</b> filters the buckets after.',
+  black: 'A <b>JOIN</b> matches rows from two tables on a shared key. <b>INNER</b> keeps only matched pairs; <b>LEFT</b> keeps every left row, filling gaps with NULL \u2014 which is exactly how you find who never showed up.',
+};
+
+/* ===== Clause order reference ===== */
+const RUN_ORDER = [
+  ['FROM / JOIN', 'combine tables', 'white'],
+  ['WHERE', 'filter rows', 'blue'],
+  ['GROUP BY', 'bucket rows', 'brown'],
+  ['HAVING', 'filter buckets', 'brown'],
+  ['SELECT', 'choose columns', 'white'],
+  ['ORDER BY', 'sort', 'purple'],
+  ['LIMIT', 'trim to N', 'purple'],
+];
+const WRITE_ORDER = ['SELECT', 'FROM', 'JOIN\u2026ON', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT'];
+
+/* ===== State ===== */
+const state = { ladders: {}, m: 0, t: 0, solved: {}, xp: 0, mode: 'ladder', randomEx: null, attempts: 0, revealed: false, briefingSeen: {} };
+
+/* ===== Persistence (localStorage) =====
+   Ladders are regenerated deterministically from a fixed seed, so we only
+   persist the player's progress: XP, which challenges are solved, the current
+   belt/position, and which briefings have been seen. */
+const SAVE_KEY = 'tatami-sql.save.v1';
+function persist() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      v: 1,
+      xp: state.xp,
+      solved: state.solved,
+      m: state.m,
+      t: state.t,
+      briefingSeen: state.briefingSeen
+    }));
+  } catch (e) { /* storage full / unavailable — progress just won't persist */ }
+}
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== 'object') return false;
+    if (typeof d.xp === 'number' && isFinite(d.xp)) state.xp = d.xp;
+    if (d.solved && typeof d.solved === 'object') state.solved = d.solved;
+    if (d.briefingSeen && typeof d.briefingSeen === 'object') state.briefingSeen = d.briefingSeen;
+    if (typeof d.m === 'number' && d.m >= 0 && d.m < BELTS.length) state.m = d.m | 0;
+    if (typeof d.t === 'number' && d.t >= 0 && d.t < 20) state.t = d.t | 0;
+    return true;
+  } catch (e) { return false; }
+}
+function clearSaved() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+
+function belt() { return BELTS[state.m]; }
+function key(b, i) { return b + '#' + i; }
+function ladder() { return state.ladders[belt()]; }
+function curEx() { return state.mode === 'random' ? state.randomEx : ladder()[state.t]; }
+function totalLadder() { return BELTS.length * 20; }
+function solvedLadderCount() { return Object.keys(state.solved).length; }
+function beltSolved(b) { return state.ladders[b].filter(function (_, i) { return state.solved[key(b, i)]; }).length; }
+function beltDone(b) { return beltSolved(b) === 20; }
+function beltIdx(b) { return BELTS.indexOf(b); }
+
+/* ===== Result comparison ===== */
+function approxEq(a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-6;
+  if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
+  return a === b;
+}
+function rowEq(r1, r2) { if (r1.length !== r2.length) return false; for (let i = 0; i < r1.length; i++) if (!approxEq(r1[i], r2[i])) return false; return true; }
+function compareResults(got, expected, ordered) {
+  if (got.rows.length !== expected.rows.length) return false;
+  if (got.rows.length && got.rows[0].length !== expected.rows[0].length) return false;
+  if (ordered) { for (let i = 0; i < got.rows.length; i++) if (!rowEq(got.rows[i], expected.rows[i])) return false; return true; }
+  const used = new Array(expected.rows.length).fill(false);
+  for (const gr of got.rows) { let f = -1; for (let j = 0; j < expected.rows.length; j++) { if (!used[j] && rowEq(gr, expected.rows[j])) { f = j; break; } } if (f < 0) return false; used[f] = true; }
+  return true;
+}
+
+/* ===== DOM helpers ===== */
+const $ = function (s) { return document.querySelector(s); };
+const el = function (tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+function beltDot(b, done, active) {
+  const border = b === 'white' ? 'border:1px solid #888;' : (b === 'black' ? 'border:1px solid #555;' : '');
+  const ring = active ? 'box-shadow:0 0 0 3px var(--gold);' : '';
+  return '<span class="belt-dot" style="background:' + BELT_COLORS[b] + ';' + border + ring + '">' + (done ? '<span class="bd-check">\u2713</span>' : '') + '</span>';
+}
+
+/* ===== Rail ===== */
+function renderRail() {
+  const rail = $('#rail'); rail.innerHTML = '';
+  BELTS.forEach(function (b, i) {
+    const done = beltDone(b), active = i === state.m;
+    const item = el('button', 'rail-item' + (active ? ' active' : '') + (done ? ' done' : ''));
+    item.innerHTML = beltDot(b, done, active) +
+      '<span class="rail-meta"><span class="rail-belt">' + b + ' belt</span>' +
+      '<span class="rail-title">' + BELT_META[b].title + '</span>' +
+      '<span class="rail-prog">' + beltSolved(b) + '/20</span></span>';
+    item.onclick = function () { goBelt(i); };
+    rail.appendChild(item);
+  });
+}
+
+/* ===== Schema + clause-order side panel ===== */
+function renderSchema() {
+  const box = $('#schema'); box.innerHTML = '';
+  Object.keys(SCHEMA).forEach(function (tname) {
+    const cols = SCHEMA[tname].map(function (c) { return '<span class="col-chip">' + c + '</span>'; }).join('');
+    const card = el('div', 'tbl-card', '<div class="tbl-head"><span class="tbl-name">' + tname + '</span><button class="peek-btn" data-t="' + tname + '">peek</button></div><div class="tbl-cols">' + cols + '</div>');
+    box.appendChild(card);
+  });
+  box.querySelectorAll('.peek-btn').forEach(function (b) { b.onclick = function () { peekTable(b.getAttribute('data-t')); }; });
+}
+function renderClauseOrder() {
+  const box = $('#clause-order'); box.innerHTML = '';
+  const here = state.m;
+  RUN_ORDER.forEach(function (row, i) {
+    const unlocked = beltIdx(row[2]) <= here;
+    const r = el('div', 'co-row' + (unlocked ? '' : ' locked'));
+    r.innerHTML = '<span class="co-num">' + (i + 1) + '</span><span class="co-clause">' + row[0] + '</span><span class="co-desc">' + row[1] + '</span>';
+    box.appendChild(r);
+  });
+  $('#write-order').innerHTML = WRITE_ORDER.map(function (w) { return '<span class="wo-chip">' + w + '</span>'; }).join('<span class="wo-arrow">\u203a</span>');
+}
+function peekTable(tname) {
+  const cols = SCHEMA[tname];
+  const r = { columns: cols, rows: DB[tname].map(function (row) { return cols.map(function (c) { return row[c]; }); }) };
+  showResult(r, 'Previewing <b>' + tname + '</b> \u2014 ' + DB[tname].length + ' rows. Run a query to solve the challenge.', 'neutral');
+}
+
+/* ===== Task rendering ===== */
+function tierPips(tier) { let s = ''; for (let i = 1; i <= 4; i++) s += '<span class="pip' + (i <= tier ? ' on' : '') + '"></span>'; return s; }
+
+function renderTask() {
+  const b = belt(), meta = BELT_META[b];
+  $('#belt-tag').textContent = b + ' belt';
+  $('#belt-tag').style.background = BELT_COLORS[b];
+  $('#belt-tag').style.color = b === 'white' ? '#222' : '#fff';
+  $('#kicker').textContent = meta.kicker;
+  $('#mod-title').textContent = meta.title;
+  $('#mod-intro').innerHTML = meta.intro;
+
+  // ladder strip (grouped by tier), or random banner
+  const strip = $('#ladder-strip'); const banner = $('#random-banner');
+  if (state.mode === 'random') {
+    strip.classList.add('hidden'); banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden'); strip.classList.remove('hidden'); strip.innerHTML = '';
+    for (let tier = 0; tier < 4; tier++) {
+      const grp = el('div', 'tier-grp');
+      grp.appendChild(el('span', 'tier-label', TIER_LABELS[tier]));
+      const chips = el('div', 'tier-chips');
+      for (let j = 0; j < 5; j++) {
+        const idx = tier * 5 + j;
+        const c = el('button', 'tchip' + (idx === state.t ? ' cur' : '') + (state.solved[key(b, idx)] ? ' ok' : ''));
+        c.textContent = state.solved[key(b, idx)] ? '\u2713' : (idx + 1);
+        c.onclick = function () { state.t = idx; state.mode = 'ladder'; resetAttempt(); renderTask(); clearEditor(); };
+        chips.appendChild(c);
+      }
+      grp.appendChild(chips); strip.appendChild(grp);
+    }
+  }
+
+  const ex = curEx();
+  $('#task-num').textContent = state.mode === 'random' ? 'Random drill' : ('Challenge ' + (state.t + 1) + ' of 20');
+  $('#task-tier').innerHTML = 'difficulty ' + tierPips(ex.tier);
+  $('#task-prompt').innerHTML = ex.prompt;
+
+  // regressive guidance: show worked example only on the two easiest tiers
+  const exBox = $('#example-box');
+  if (ex.tier <= 2) {
+    const eg = BRIEFING[b].examples[Math.min(ex.tier - 1, BRIEFING[b].examples.length - 1)];
+    exBox.classList.remove('hidden');
+    exBox.innerHTML = '<span class="eg-tag">pattern</span> <code>' + escapeHtml(eg[0]) + '</code> <span class="eg-note">\u2014 ' + eg[1] + '</span>';
+  } else { exBox.classList.add('hidden'); }
+
+  $('#hint').classList.add('hidden');
+  $('#hint').innerHTML = '<b>Hint.</b> Build it in run-order: ' + hintFor(ex);
+  $('#explain-panel').classList.add('hidden'); $('#explain-panel').innerHTML = '';
+
+  const solved = state.mode === 'ladder' && state.solved[key(b, state.t)];
+  $('#solved-badge').classList.toggle('hidden', !solved);
+  $('#next-btn').classList.toggle('hidden', !solved);
+
+  // catch-all save: every navigation / solve re-renders the task
+  persist();
+}
+
+function hintFor(ex) {
+  // light, non-spoiler nudge derived from the clauses present
+  const c = SQLGen.describeSQL(ex.sol);
+  return c.map(function (s) { return s.k; }).join(' \u2192 ') + '. (Tap \u201cShow &amp; explain\u201d if you\u2019re fully stuck.)';
+}
+
+/* ===== Result + feedback ===== */
+function clearEditor() { $('#editor').value = ''; clearResult(); resetAttempt(); }
+function resetAttempt() { state.attempts = 0; state.revealed = false; state.lastAttempt = ''; }
+function clearResult() { $('#result').innerHTML = ''; $('#feedback').className = 'feedback'; $('#feedback').innerHTML = ''; }
+function showResult(res, msg, kind) {
+  const fb = $('#feedback'); fb.className = 'feedback ' + (kind || ''); fb.innerHTML = msg || '';
+  const box = $('#result'); box.innerHTML = '';
+  if (!res) return;
+  if (!res.rows.length) { box.innerHTML = '<div class="empty">No rows came back \u2014 that can be the right answer, or your filter may be too strict.</div>'; return; }
+  const tbl = el('table', 'res'); const thead = el('thead'); const htr = el('tr');
+  res.columns.forEach(function (c) { htr.appendChild(el('th', null, c)); });
+  thead.appendChild(htr); tbl.appendChild(thead);
+  const tb = el('tbody');
+  res.rows.forEach(function (row, ri) {
+    const tr = el('tr'); tr.style.animationDelay = (ri * 26) + 'ms';
+    row.forEach(function (v) { tr.appendChild(el('td', null, v === null ? '<span class="nul">NULL</span>' : String(v))); });
+    tb.appendChild(tr);
+  });
+  tbl.appendChild(tb); box.appendChild(tbl);
+}
+
+/* ===== Run / check ===== */
+function runQuery() {
+  const sql = $('#editor').value.trim();
+  if (!sql) { showResult(null, 'Type a query first, then press Run (or Ctrl/Cmd + Enter).', 'warn'); return; }
+  state.lastAttempt = sql;
+  let got; try { got = MiniSQL.run(sql, DB); } catch (e) { state.attempts++; showResult(null, '<b>That didn\u2019t run.</b> ' + escapeHtml(e.message), 'err'); maybeOfferExplain(); shake(); return; }
+
+  const ex = curEx();
+  let expected; try { expected = MiniSQL.run(ex.sol, DB); } catch (e) { expected = null; }
+  let correct = expected && compareResults(got, expected, !!ex.ordered);
+  if (correct && ex.requireColumns) {
+    const have = got.columns.map(function (c) { return c.toLowerCase(); });
+    correct = ex.requireColumns.every(function (rc) { return have.indexOf(rc.toLowerCase()) >= 0; });
+    if (!correct) { state.attempts++; showResult(got, 'Close \u2014 the rows are right, but one column needs the label <b>' + ex.requireColumns[0] + '</b>. Use <code>AS ' + ex.requireColumns[0] + '</code>.', 'warn'); maybeOfferExplain(); return; }
+  }
+  if (correct) onSolved(got);
+  else { state.attempts++; showResult(got, '<b>Not quite.</b> ' + quickWhy(got, expected, ex), 'warn'); maybeOfferExplain(); shake(); }
+}
+function quickWhy(got, expected, ex) {
+  if (!expected) return 'Compare your result with the expected answer.';
+  if (got.rows.length !== expected.rows.length) return 'You got ' + got.rows.length + ' row(s); the answer has ' + expected.rows.length + '. ' + 'Check your filter or grouping.';
+  if (got.rows.length && got.rows[0].length !== expected.rows[0].length) return 'Right number of rows, but ' + got.rows[0].length + ' columns vs ' + expected.rows[0].length + ' \u2014 check your SELECT list.';
+  if (ex.ordered) return 'The right rows, but likely the wrong order \u2014 check ORDER BY.';
+  return 'Same shape, but some values differ \u2014 check your conditions.';
+}
+function maybeOfferExplain() { if (state.attempts >= 1) $('#explain-btn').classList.remove('hidden'); }
+
+function onSolved(got) {
+  showResult(got, '<b>Solved.</b> Clean work.', 'ok'); burst();
+  if (state.mode === 'random') {
+    state.xp += 5; bumpXp();
+    $('#feedback').innerHTML = '<b>Solved.</b> +5 XP from a random drill. Hit <i>New random drill</i> for another, or return to the ladder.';
+    persist();
+    return;
+  }
+  const k = key(belt(), state.t); const wasNew = !state.solved[k];
+  state.solved[k] = true;
+  if (wasNew) { state.xp += (state.revealed ? 4 : 10); bumpXp(); }
+  renderTask(); renderRail(); updateProgress();
+  if (beltDone(belt()) && wasNew) setTimeout(showPromotion, 600);
+}
+
+/* ===== Show & explain ===== */
+function showExplain() {
+  const ex = curEx();
+  const diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: MiniSQL.run, DB: DB }) : null;
+  const steps = SQLGen.describeSQL(ex.sol);
+  let html = '';
+  if (diag && diag.length) {
+    html += '<div class="ex-block"><div class="ex-h ex-h-warn">What went wrong</div><ul class="ex-list">' + diag.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul></div>';
+  }
+  html += '<div class="ex-block"><div class="ex-h ex-h-ok">The answer</div><pre class="ex-sql">' + escapeHtml(ex.sol) + '</pre>' +
+    '<button id="copy-sol" class="mini-btn">Copy into editor</button></div>';
+  html += '<div class="ex-block"><div class="ex-h">Why it works \u2014 step by step (this is the order SQL actually runs)</div><ol class="ex-steps">' +
+    steps.map(function (s) { return '<li><span class="step-kw">' + s.k + '</span> ' + s.t + '</li>'; }).join('') + '</ol></div>';
+  const p = $('#explain-panel'); p.innerHTML = html; p.classList.remove('hidden');
+  state.revealed = true;
+  $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; $('#editor').focus(); };
+  p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* ===== Navigation ===== */
+function goBelt(i) {
+  state.m = i; state.mode = 'ladder'; state.t = firstUnsolved(BELTS[i]); resetAttempt();
+  renderAll(); clearEditor();
+  if (!state.briefingSeen[BELTS[i]]) showBriefing();
+}
+function firstUnsolved(b) { const idx = state.ladders[b].findIndex(function (_, i) { return !state.solved[key(b, i)]; }); return idx < 0 ? 0 : idx; }
+function nextTask() {
+  if (state.mode === 'random') { newRandom(); return; }
+  if (state.t < 19) state.t++;
+  else if (state.m < BELTS.length - 1) { goBelt(state.m + 1); return; }
+  resetAttempt(); clearEditor(); renderTask(); renderRail();
+  $('#editor').focus();
+}
+function newRandom() {
+  const b = belt();
+  const tier = Math.floor(Math.random() * 4);
+  const rng = SQLGen.makeRng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+  state.randomEx = SQLGen.genExercise(b, tier, rng, { run: MiniSQL.run, DB: DB });
+  state.mode = 'random'; resetAttempt(); clearEditor(); renderTask();
+  $('#explain-btn').classList.add('hidden');
+  $('#editor').focus();
+}
+function backToLadder() { state.mode = 'ladder'; state.t = firstUnsolved(belt()); resetAttempt(); clearEditor(); renderTask(); }
+
+/* ===== Rewards ===== */
+function bumpXp() { const x = $('#xp'); x.textContent = state.xp; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); }
+function updateProgress() {
+  const pct = Math.round(100 * solvedLadderCount() / totalLadder());
+  $('#overall-fill').style.width = pct + '%';
+  $('#overall-label').textContent = solvedLadderCount() + ' / ' + totalLadder() + ' challenges';
+}
+function shake() { const e = $('#editor-wrap'); e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); }
+function burst() {
+  const host = $('#burst'); host.innerHTML = '';
+  const colors = ['#E8B14C', '#3FAE7C', '#3B82F6', '#8B5CF6', '#E8E6DF'];
+  for (let i = 0; i < 14; i++) {
+    const p = el('span', 'spark'); const ang = Math.PI * 2 * (i / 14) + Math.random(); const dist = 38 + Math.random() * 46;
+    p.style.setProperty('--dx', Math.cos(ang) * dist + 'px'); p.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
+    p.style.background = colors[i % colors.length]; host.appendChild(p);
+  }
+  setTimeout(function () { host.innerHTML = ''; }, 800);
+}
+
+/* ===== "Why it works" SVG (per belt) ===== */
+function moduleSVG(b) {
+  const G = '#3FAE7C', GD = '#E8B14C', INK = '#9aa3b0', LINE = '#39414d', BG = '#1b1f26', TX = '#e6e9ee';
+  function frame(inner) { return '<svg viewBox="0 0 460 180" width="100%" preserveAspectRatio="xMidYMid meet" font-family="ui-monospace,Menlo,monospace">' + inner + '</svg>'; }
+  if (b === 'white') {
+    let cells = '';
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const x = 30 + c * 70, y = 40 + r * 38, pick = c === 1; cells += '<rect x="' + x + '" y="' + y + '" width="64" height="30" rx="5" fill="' + (pick ? G : BG) + '" stroke="' + (pick ? G : LINE) + '" opacity="' + (pick ? 1 : .6) + '"/>'; }
+    return frame('<text x="30" y="26" fill="' + TX + '" font-size="13">a table is a grid \u2014 SELECT keeps the columns you ask for</text>' + cells + '<text x="62" y="172" fill="' + G + '" font-size="12">\u2191 the column you selected</text>');
+  }
+  if (b === 'blue') {
+    let rows = ''; const pass = [1, 3, 4];
+    for (let i = 0; i < 6; i++) { const y = 26 + i * 22, ok = pass.indexOf(i) >= 0; rows += '<rect x="24" y="' + y + '" width="120" height="16" rx="3" fill="' + BG + '" stroke="' + LINE + '"/>'; rows += '<rect x="300" y="' + y + '" width="120" height="16" rx="3" fill="' + (ok ? G : 'none') + '" stroke="' + (ok ? G : LINE) + '" opacity="' + (ok ? 1 : .25) + '"/>'; rows += ok ? '<line x1="150" y1="' + (y + 8) + '" x2="294" y2="' + (y + 8) + '" stroke="' + G + '" stroke-width="2"/>' : '<line x1="150" y1="' + (y + 8) + '" x2="210" y2="' + (y + 8) + '" stroke="' + LINE + '" stroke-width="2" stroke-dasharray="3 3"/>'; }
+    return frame('<polygon points="210,22 250,22 232,86 228,86" fill="none" stroke="' + GD + '" stroke-width="2"/><text x="24" y="16" fill="' + INK + '" font-size="11">all rows</text><text x="300" y="16" fill="' + G + '" font-size="11">rows that pass</text>' + rows + '<text x="170" y="104" fill="' + GD + '" font-size="11">WHERE = sieve</text>');
+  }
+  if (b === 'purple') {
+    const vals = [3, 1, 4, 2, 5], sorted = [5, 4, 3, 2, 1]; let a = '', bb = '';
+    vals.forEach(function (v, i) { a += '<rect x="' + (26 + i * 26) + '" y="' + (118 - v * 16) + '" width="18" height="' + (v * 16) + '" fill="' + LINE + '"/>'; });
+    sorted.forEach(function (v, i) { const cut = i < 2; bb += '<rect x="' + (250 + i * 26) + '" y="' + (118 - v * 16) + '" width="18" height="' + (v * 16) + '" fill="' + (cut ? GD : G) + '" opacity="' + (cut ? 1 : .5) + '"/>'; });
+    return frame('<text x="26" y="20" fill="' + INK + '" font-size="11">unsorted</text>' + a + '<text x="160" y="70" fill="' + TX + '" font-size="18">\u2192</text><text x="250" y="20" fill="' + G + '" font-size="11">ORDER BY \u2192 then LIMIT 2</text>' + bb + '<line x1="246" y1="34" x2="246" y2="120" stroke="' + GD + '" stroke-dasharray="4 4"/><text x="250" y="150" fill="' + GD + '" font-size="11">top of the sorted pile is kept</text>');
+  }
+  if (b === 'brown') {
+    const buckets = [['blue', 2], ['white', 3], ['solo', 3]]; let s = '<text x="24" y="18" fill="' + INK + '" font-size="11">rows \u2192 buckets \u2192 one number each</text>';
+    buckets.forEach(function (bk, i) { const x = 30 + i * 140; s += '<rect x="' + x + '" y="34" width="116" height="86" rx="8" fill="' + BG + '" stroke="' + LINE + '"/>'; for (let j = 0; j < bk[1]; j++) s += '<rect x="' + (x + 12) + '" y="' + (44 + j * 16) + '" width="58" height="11" rx="2" fill="' + LINE + '"/>'; s += '<text x="' + (x + 80) + '" y="74" fill="' + GD + '" font-size="22" font-weight="700">' + bk[1] + '</text><text x="' + (x + 4) + '" y="136" fill="' + G + '" font-size="11">COUNT(*) = ' + bk[1] + '</text>'; });
+    return frame(s);
+  }
+  let s = '<text x="24" y="18" fill="' + INK + '" font-size="11">members</text><text x="300" y="18" fill="' + INK + '" font-size="11">attendance</text>';
+  const left = ['1 Kira', '3 Noa', '7 Eva'], right = ['1 \u00b712', '3 \u00b720', '\u2014'];
+  for (let i = 0; i < 3; i++) { const y = 34 + i * 38, orphan = i === 2; s += '<rect x="24" y="' + y + '" width="120" height="26" rx="5" fill="' + BG + '" stroke="' + LINE + '"/><text x="34" y="' + (y + 17) + '" fill="' + TX + '" font-size="12">' + left[i] + '</text>'; s += '<rect x="300" y="' + y + '" width="120" height="26" rx="5" fill="' + (orphan ? 'none' : BG) + '" stroke="' + (orphan ? '#5a3' : LINE) + '" stroke-dasharray="' + (orphan ? '4 3' : '0') + '"/><text x="312" y="' + (y + 17) + '" fill="' + (orphan ? '#7c8' : TX) + '" font-size="12">' + right[i] + '</text>'; s += '<line x1="144" y1="' + (y + 13) + '" x2="300" y2="' + (y + 13) + '" stroke="' + (orphan ? GD : G) + '" stroke-width="2" stroke-dasharray="' + (orphan ? '4 4' : '0') + '"/>'; }
+  s += '<text x="120" y="166" fill="' + GD + '" font-size="11">matched on member_id \u2022 dashed = LEFT JOIN keeps the lonely row (NULL)</text>';
+  return frame(s);
+}
+
+/* ===== Briefing overlay ===== */
+function showBriefing() {
+  const b = belt(), meta = BELT_META[b], br = BRIEFING[b];
+  $('#brief-belt').textContent = b + ' belt';
+  $('#brief-belt').style.background = BELT_COLORS[b];
+  $('#brief-belt').style.color = b === 'white' ? '#222' : '#fff';
+  $('#brief-kicker').textContent = meta.kicker;
+  $('#brief-title').textContent = meta.title;
+  $('#brief-new').innerHTML = br.cmds.map(function (c) { return '<li><code>' + c[0] + '</code><span>' + c[1] + '</span></li>'; }).join('');
+  $('#brief-ties').innerHTML = br.ties;
+  $('#brief-examples').innerHTML = br.examples.map(function (e) { return '<div class="brief-eg"><code>' + escapeHtml(e[0]) + '</code><span>' + e[1] + '</span></div>'; }).join('');
+  $('#brief-svg').innerHTML = moduleSVG(b);
+  // clause-order mini inside briefing
+  $('#brief-order').innerHTML = RUN_ORDER.map(function (r, i) { const unlocked = beltIdx(r[2]) <= state.m; return '<div class="co-row' + (unlocked ? '' : ' locked') + '"><span class="co-num">' + (i + 1) + '</span><span class="co-clause">' + r[0] + '</span><span class="co-desc">' + r[1] + '</span></div>'; }).join('');
+  $('#briefing-overlay').classList.remove('hidden');
+}
+function closeBriefing() { state.briefingSeen[belt()] = true; persist(); $('#briefing-overlay').classList.add('hidden'); $('#editor').focus(); }
+
+/* ===== Promotion overlay ===== */
+function showPromotion() {
+  const b = belt(), next = BELTS[state.m + 1];
+  $('#promo-belt').style.background = BELT_COLORS[b];
+  $('#promo-belt').style.color = b === 'white' ? '#222' : '#fff';
+  $('#promo-belt').textContent = b + ' belt';
+  $('#promo-head').textContent = next ? ('Promoted! ' + b + ' \u2192 ' + next) : 'Black belt \u2014 course complete';
+  $('#promo-sub').textContent = next ? ('You cleared all 20 ' + b + '-belt challenges (' + BELT_META[b].kicker + ').') : 'You cleared all 100 challenges. That\u2019s real, usable SQL.';
+  $('#promo-summary-title').textContent = 'Why it works';
+  $('#promo-summary-text').innerHTML = BELT_SUMMARY[b];
+  $('#promo-svg').innerHTML = moduleSVG(b);
+  const btn = $('#promo-continue');
+  btn.textContent = next ? ('Tie on the ' + next + ' belt \u2192') : 'Back to the start';
+  btn.onclick = function () { $('#overlay').classList.add('hidden'); if (next) goBelt(state.m + 1); else goBelt(0); };
+  $('#overlay').classList.remove('hidden'); burstBig();
+}
+function burstBig() {
+  const host = $('#promo-burst'); host.innerHTML = '';
+  const colors = ['#E8B14C', '#3FAE7C', '#3B82F6', '#8B5CF6', '#E8E6DF'];
+  for (let i = 0; i < 36; i++) { const p = el('span', 'confetti'); p.style.left = Math.random() * 100 + '%'; p.style.background = colors[i % colors.length]; p.style.animationDelay = Math.random() * .3 + 's'; p.style.transform = 'rotate(' + Math.random() * 360 + 'deg)'; host.appendChild(p); }
+  setTimeout(function () { host.innerHTML = ''; }, 1800);
+}
+
+/* ===== Boot ===== */
+function buildLadders() { const seedBase = 20260617; BELTS.forEach(function (b, i) { state.ladders[b] = SQLGen.genLadder(b, seedBase + i * 101, { run: MiniSQL.run, DB: DB }); }); }
+function renderAll() { renderRail(); renderSchema(); renderClauseOrder(); renderTask(); updateProgress(); $('#xp').textContent = state.xp; }
+
+window.addEventListener('DOMContentLoaded', function () {
+  buildLadders();
+  loadSaved();          // restore saved progress before the first render
+  renderAll();
+  $('#run-btn').onclick = runQuery;
+  $('#next-btn').onclick = nextTask;
+  $('#hint-btn').onclick = function () { $('#hint').classList.toggle('hidden'); };
+  $('#explain-btn').onclick = showExplain;
+  $('#briefing-btn').onclick = showBriefing;
+  $('#brief-start').onclick = closeBriefing;
+  $('#random-btn').onclick = newRandom;
+  $('#new-random-btn').onclick = newRandom;
+  $('#back-ladder-btn').onclick = backToLadder;
+  $('#editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); } });
+  $('#reset-btn').onclick = function () { if (!confirm('Reset all progress? This clears saved XP, solved challenges and belt position.')) return; clearSaved(); state.solved = {}; state.xp = 0; state.briefingSeen = {}; goBelt(0); };
+  // show the current belt's briefing only if it hasn't been seen yet
+  if (!state.briefingSeen[belt()]) showBriefing();
+});
+
+/* ===== Service worker (offline app shell) ===== */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function (err) {
+      console.warn('Service worker registration failed:', err);
+    });
+  });
+}
+
+</script>
+</body>
+</html>

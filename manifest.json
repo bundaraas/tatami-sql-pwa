@@ -1,0 +1,47 @@
+{
+  "name": "Tatami SQL",
+  "short_name": "Tatami SQL",
+  "description": "A gamified SQL dojo — earn your belts from white to black by solving real SELECT challenges.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "/tatami-sql/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#11151b",
+  "theme_color": "#11151b",
+  "categories": ["education", "productivity"],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
