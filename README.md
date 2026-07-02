@@ -11,6 +11,14 @@ Wrapped in a persistent navigation shell: **Dashboard, Belt Map, Practice by Top
 Exercise Library, Sandbox, Stats/History, Settings** (mobile bottom-nav / desktop
 sidebar).
 
+Belt progression uses a stripe/degree system (White–Brown: 4 stripes; Black: degrees
+1–6; Coral: 7–8; Red: 9–10 — 240 exercises total) with a permanent belt indicator in
+the app bar that updates live on each milestone. SQL shown in prompts/hints/examples is
+syntax-highlighted (keywords purple, functions blue, strings green, numbers amber).
+Advanced-belt content uses a hybrid authoring model (hand-authored "core" exercises +
+generator variations per degree) — see `DEGREE_CONTENT` / `buildAdvancedLadder` in
+`index.html` (schema in place; content authored in a later phase).
+
 ## Icons
 
 Belt/knot badges are custom inline SVG, parameterized per belt colour. All other
