@@ -1,5 +1,6 @@
 .claude/
 tatami-sql_2.html
+node_modules/
 __pycache__/
 *.pyc
 .DS_Store

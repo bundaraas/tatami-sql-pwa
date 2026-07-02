@@ -1,0 +1,13 @@
+{
+  "name": "tatami-sql",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tatami SQL - a gamified SQL dojo (installable PWA).",
+  "scripts": {
+    "build:icons": "node tools/build-icons.mjs"
+  },
+  "dependencies": {
+    "lucide": "^1.23.0"
+  }
+}

@@ -277,19 +277,240 @@
     .sheet h2{font-size:20px}
     .primary-btn{padding:15px}
   }
+
+  /* ============================================================
+     Navigation shell (Phase 1) — appbar, sidebar, bottom nav, views
+     ============================================================ */
+  .lc{display:inline-block;vertical-align:middle;flex:0 0 auto}
+  svg.lc{stroke:currentColor;fill:none}
+
+  #app{min-height:100dvh}
+  /* top app bar (all sizes) */
+  #appbar{display:flex;align-items:center;gap:12px;padding:11px 16px;
+    padding-top:max(11px,env(safe-area-inset-top));
+    padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));
+    border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(23,28,36,.94),rgba(17,21,27,.7));
+    position:sticky;top:0;z-index:15;backdrop-filter:blur(8px)}
+  #appbar .brand{display:flex;align-items:center;gap:10px;cursor:pointer;background:none;border:none;color:var(--tx);padding:0}
+  #appbar .brand h1{font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.03em;margin:0}
+  #appbar .brand .belt-stack{width:22px;gap:2px}
+  #appbar .brand .belt-stack i{height:3px}
+  #appbar .spacer{flex:1}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--display);font-weight:600;font-size:12px;
+    color:var(--tx-dim);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 11px;white-space:nowrap}
+  .chip .lc{width:15px;height:15px}
+  .chip.xp b{color:var(--gold);font-size:13px}
+  .chip.streak .lc{color:var(--gold)}
+  .chip.streak.cold{opacity:.6}
+  .chip.streak.cold .lc{color:var(--tx-faint)}
+  #xp.pop{animation:pop .4s ease}
+
+  /* shell layout */
+  #shell{display:block}
+  #content{max-width:1180px;margin:0 auto;padding:18px 16px 92px;
+    padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  #sidebar{display:none}
+
+  /* bottom tab bar (mobile) */
+  #bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:2px;
+    background:linear-gradient(180deg,rgba(23,28,36,.85),rgba(14,17,22,.98));border-top:1px solid var(--line);
+    padding:6px 4px;padding-bottom:max(6px,env(safe-area-inset-bottom));backdrop-filter:blur(8px)}
+  .tabitem{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;
+    color:var(--tx-faint);font-family:var(--display);font-weight:600;font-size:9.5px;letter-spacing:.02em;
+    padding:5px 2px;cursor:pointer;border-radius:10px;min-height:48px;touch-action:manipulation}
+  .tabitem .lc{width:22px;height:22px}
+  .tabitem.active{color:var(--gold)}
+  .tabitem:active{background:var(--panel2)}
+
+  @media(min-width:900px){
+    #shell{display:grid;grid-template-columns:236px minmax(0,1fr);max-width:1300px;margin:0 auto;align-items:start;gap:8px}
+    #sidebar{display:flex;flex-direction:column;gap:2px;position:sticky;top:60px;padding:18px 12px;min-width:0}
+    #content{padding:24px 28px 48px;max-width:none;margin:0}
+    #bottomnav{display:none}
+  }
+  .navitem{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:11px;color:var(--tx-dim);
+    background:none;border:none;cursor:pointer;font-family:var(--display);font-weight:600;font-size:14px;width:100%;text-align:left}
+  .navitem .lc{width:19px;height:19px}
+  .navitem:hover{background:var(--panel2);color:var(--tx)}
+  .navitem.active{background:var(--panel2);color:var(--tx);box-shadow:inset 2px 0 0 var(--gold)}
+  .nav-sep{height:1px;background:var(--line);margin:8px 6px}
+  .nav-foot{margin-top:auto;padding:10px 12px;font-size:10.5px;color:var(--tx-faint);font-family:var(--mono)}
+
+  /* view scaffolding */
+  .view{animation:viewin .28s ease both}
+  @keyframes viewin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .view-head{margin:2px 0 16px}
+  .view-title{font-family:var(--display);font-weight:700;font-size:22px;margin:0;display:flex;align-items:center;gap:10px}
+  .view-title .lc{width:22px;height:22px;color:var(--gold)}
+  .view-sub{color:var(--tx-dim);font-size:13px;margin:4px 0 0}
+  .grid-cards{display:grid;gap:12px}
+  @media(min-width:560px){.grid-cards.two{grid-template-columns:1fr 1fr}}
+
+  /* belt icon */
+  .belticon{display:inline-flex;line-height:0;flex:0 0 auto}
+  .locked-wrap{position:relative;display:inline-flex}
+  .locked-wrap .lockbadge{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:50%;
+    background:var(--panel);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;color:var(--tx-faint)}
+  .locked-wrap .lockbadge .lc{width:9px;height:9px}
+
+  /* dashboard */
+  .dash-hero{padding:18px;display:flex;align-items:center;gap:16px}
+  .dash-hero .belticon{filter:drop-shadow(0 2px 6px rgba(0,0,0,.4))}
+  .dash-hero .dh-meta{min-width:0;flex:1}
+  .dash-hero .dh-belt{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx-faint)}
+  .dash-hero .dh-title{font-family:var(--display);font-weight:700;font-size:19px;margin:2px 0 3px}
+  .dash-hero .dh-kicker{font-family:var(--mono);font-size:12px;color:var(--green)}
+  .stripes{display:inline-flex;gap:3px;margin-top:8px}
+  .stripes i{width:12px;height:6px;border-radius:2px;background:var(--line2)}
+  .stripes i.on{background:var(--gold)}
+  .continue-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:4px;
+    background:var(--gold);color:#2a1d04;border:none;border-radius:12px;padding:15px;font-family:var(--display);
+    font-weight:700;font-size:15px;cursor:pointer;touch-action:manipulation}
+  .continue-btn:hover{filter:brightness(1.06)}
+  .continue-btn .lc{width:19px;height:19px}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(min-width:560px){.stat-grid{grid-template-columns:repeat(4,1fr)}}
+  .stat-cell{padding:14px 15px}
+  .stat-cell .sc-top{display:flex;align-items:center;gap:7px;color:var(--tx-faint);font-size:11px;
+    letter-spacing:.08em;text-transform:uppercase;font-family:var(--display);font-weight:600}
+  .stat-cell .sc-top .lc{width:14px;height:14px}
+  .stat-cell .sc-val{font-family:var(--display);font-weight:700;font-size:24px;margin-top:6px}
+  .stat-cell .sc-val small{font-size:13px;color:var(--tx-faint);font-weight:600}
+  .ovbar2{padding:14px 16px}
+  .ovbar2 .ovh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px;font-size:12px;color:var(--tx-dim)}
+  .ovbar2 .ovtrack{height:9px}
+
+  /* belt map */
+  .beltmap{position:relative;display:flex;flex-direction:column;gap:10px}
+  .beltrow{display:flex;align-items:center;gap:14px;padding:14px;cursor:pointer;position:relative}
+  .beltrow.locked{cursor:not-allowed;opacity:.72}
+  .beltrow:not(.locked):hover{border-color:var(--line2)}
+  .beltrow.current{box-shadow:inset 2px 0 0 var(--gold),0 0 0 1px var(--line2)}
+  .beltrow .bm-meta{flex:1;min-width:0}
+  .beltrow .bm-name{font-family:var(--display);font-weight:700;font-size:16px;text-transform:capitalize}
+  .beltrow .bm-name .tag{font-family:var(--display);font-size:10px;font-weight:600;letter-spacing:.06em;
+    text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:middle}
+  .tag.done{background:var(--green-soft);color:#dffaee}
+  .tag.current{background:rgba(232,177,76,.16);color:var(--gold)}
+  .tag.soon{background:var(--panel2);color:var(--tx-faint);border:1px solid var(--line)}
+  .beltrow .bm-kicker{font-family:var(--mono);font-size:11.5px;color:var(--green);margin-top:2px}
+  .beltrow .bm-prog{font-family:var(--mono);font-size:11px;color:var(--tx-faint);margin-top:5px}
+  .beltrow .bm-mini{height:6px;border-radius:5px;background:#0e1218;border:1px solid var(--line);overflow:hidden;margin-top:6px}
+  .beltrow .bm-mini i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--gold))}
+  .beltrow .bm-go{color:var(--tx-faint)}
+  .beltrow .bm-go .lc{width:20px;height:20px}
+
+  /* topics */
+  .topic-grid{display:grid;gap:12px}
+  @media(min-width:560px){.topic-grid{grid-template-columns:1fr 1fr}}
+  .topic-card{display:flex;align-items:center;gap:13px;padding:15px;cursor:pointer}
+  .topic-card.locked{cursor:not-allowed;opacity:.66}
+  .topic-card:not(.locked):hover{border-color:var(--line2)}
+  .topic-ic{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+    background:var(--panel2);border:1px solid var(--line)}
+  .topic-ic .lc{width:22px;height:22px}
+  .topic-meta{min-width:0;flex:1}
+  .topic-name{font-family:var(--display);font-weight:600;font-size:15px}
+  .topic-sql{font-family:var(--mono);font-size:11px;color:var(--tx-faint);margin-top:2px}
+  .topic-prog{font-size:11.5px;color:var(--tx-dim);margin-top:5px}
+
+  /* library */
+  .lib-controls{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+  .lib-search{display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .lib-search .lc{width:16px;height:16px;color:var(--tx-faint)}
+  .lib-search input{flex:1;background:none;border:none;outline:none;color:var(--tx);font-family:var(--body);font-size:15px}
+  .lib-filters{display:flex;gap:6px;flex-wrap:wrap}
+  .fchip{font-family:var(--display);font-weight:600;font-size:11.5px;background:#0e1218;border:1px solid var(--line2);
+    color:var(--tx-dim);border-radius:999px;padding:7px 12px;cursor:pointer;text-transform:capitalize;min-height:34px}
+  .fchip.on{border-color:var(--gold);color:var(--gold)}
+  .lib-list{display:flex;flex-direction:column;gap:7px}
+  .lib-row{display:flex;align-items:center;gap:11px;padding:11px 13px;cursor:pointer}
+  .lib-row:hover{border-color:var(--line2)}
+  .lib-dot{width:16px;height:16px;border-radius:50%;flex:0 0 auto;border:1px solid rgba(255,255,255,.15)}
+  .lib-body{min-width:0;flex:1}
+  .lib-tags{font-family:var(--mono);font-size:10px;color:var(--tx-faint);letter-spacing:.03em;text-transform:uppercase}
+  .lib-prompt{font-size:13px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lib-prompt b{color:var(--gold);font-weight:600}
+  .lib-check{color:var(--green)}
+  .lib-check .lc{width:18px;height:18px}
+  .lib-empty{padding:26px;text-align:center;color:var(--tx-faint);font-size:13px}
+
+  /* sandbox */
+  #sb-editor{width:100%;min-height:120px;resize:vertical;border:none;outline:none;background:#0d1117;color:#e8eef6;
+    font-family:var(--mono);font-size:16px;line-height:1.6;padding:14px 16px;display:block}
+  .sb-samples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .sb-samples button{font-family:var(--mono);font-size:11px;background:#0e1218;border:1px solid var(--line2);
+    color:var(--tx-dim);border-radius:7px;padding:6px 10px;cursor:pointer}
+  .sb-samples button:hover{color:var(--tx);border-color:var(--tx-faint)}
+
+  /* stats */
+  .stat-table{width:100%;border-collapse:collapse;font-size:13px}
+  .stat-table th{text-align:left;padding:9px 10px;color:var(--tx-faint);font-family:var(--display);font-weight:600;
+    font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--line2)}
+  .stat-table td{padding:9px 10px;border-bottom:1px solid var(--line)}
+  .stat-table td:first-child{text-transform:capitalize;font-weight:600}
+  .stat-table .mono{font-family:var(--mono);color:var(--tx-dim)}
+  .mistake{padding:11px 13px;border-left:2px solid var(--red)}
+  .mistake .mk-q{font-size:12.5px}
+  .mistake .mk-sql{font-family:var(--mono);font-size:11.5px;color:var(--red);margin-top:5px;white-space:pre-wrap;word-break:break-word}
+  .muted-card{padding:22px;text-align:center;color:var(--tx-faint);font-size:13px}
+
+  /* settings */
+  .set-row{display:flex;align-items:center;gap:14px;padding:15px}
+  .set-row .sr-meta{flex:1;min-width:0}
+  .set-row .sr-title{font-family:var(--display);font-weight:600;font-size:14.5px}
+  .set-row .sr-note{font-size:12px;color:var(--tx-faint);margin-top:2px}
+  .btn-danger{background:none;border:1px solid var(--red);color:var(--red);border-radius:9px;padding:10px 15px;
+    font-family:var(--display);font-weight:600;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+  .btn-danger:hover{background:rgba(224,104,95,.12)}
+  .btn-danger .lc{width:15px;height:15px}
+
+  /* train view back bar */
+  .train-top{display:flex;align-items:center;gap:10px;padding:0 0 12px}
+  .backbtn{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--line2);
+    color:var(--tx-dim);border-radius:9px;padding:8px 13px;cursor:pointer;font-family:var(--display);font-weight:600;font-size:13px;min-height:38px}
+  .backbtn:hover{color:var(--tx);border-color:var(--tx-faint)}
+  .backbtn .lc{width:16px;height:16px}
+  #view-train main{padding:0;max-width:none}
+
+  /* more sheet (mobile) */
+  #more-sheet .sheet{width:min(440px,100%)}
+  .more-list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+  .more-item{display:flex;align-items:center;gap:13px;padding:14px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;cursor:pointer;color:var(--tx);font-family:var(--display);font-weight:600;font-size:15px}
+  .more-item:hover{border-color:var(--line2)}
+  .more-item .lc{width:20px;height:20px;color:var(--gold)}
 </style>
+<script id="lucide-icons">/* generated by tools/build-icons.mjs — do not edit by hand */window.LC={"layout-dashboard":"<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>","map":"<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z\"/><path d=\"M15 5.764v15\"/><path d=\"M9 3.236v15\"/>","shapes":"<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\"/>","library":"<path d=\"m16 6 4 14\"/><path d=\"M12 6v14\"/><path d=\"M8 8v12\"/><path d=\"M4 4v16\"/>","flask-conical":"<path d=\"M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2\"/><path d=\"M6.453 15h11.094\"/><path d=\"M8.5 2h7\"/>","chart-column":"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","menu":"<path d=\"M4 5h16\"/><path d=\"M4 12h16\"/><path d=\"M4 19h16\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","chevron-left":"<path d=\"m15 18-6-6 6-6\"/>","chevron-right":"<path d=\"m9 18 6-6-6-6\"/>","arrow-right":"<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>","play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>","flame":"<path d=\"M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4\"/>","award":"<path d=\"m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526\"/><circle cx=\"12\" cy=\"8\" r=\"6\"/>","star":"<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\"/>","search":"<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>","lock":"<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>","trophy":"<path d=\"M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978\"/><path d=\"M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978\"/><path d=\"M18 9h1.5a1 1 0 0 0 0-5H18\"/><path d=\"M4 22h16\"/><path d=\"M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z\"/><path d=\"M6 9H4.5a1 1 0 0 1 0-5H6\"/>","clock":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>","target":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>","rotate-ccw":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>","chevron-right-circle":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m10 8 4 4-4 4\"/>","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"/><path d=\"M20 2v4\"/><path d=\"M22 4h-4\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/>","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\"/><path d=\"M22 10v6\"/><path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\"/>","house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","funnel":"<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\"/>","columns-3":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/><path d=\"M15 3v18\"/>","arrow-down-up":"<path d=\"m3 16 4 4 4-4\"/><path d=\"M7 20V4\"/><path d=\"m21 8-4-4-4 4\"/><path d=\"M17 4v16\"/>","layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"/><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"/><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"/>","combine":"<path d=\"M14 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1\"/><path d=\"M19 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1\"/><path d=\"m7 15 3 3\"/><path d=\"m7 21 3-3H5a2 2 0 0 1-2-2v-2\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/>","square-stack":"<path d=\"M4 10c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2\"/><path d=\"M10 16c-1.1 0-2-.9-2-2v-4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2\"/><rect width=\"8\" height=\"8\" x=\"14\" y=\"14\" rx=\"2\"/>","braces":"<path d=\"M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1\"/><path d=\"M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1\"/>","database":"<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/><path d=\"M3 12A9 3 0 0 0 21 12\"/>","table":"<path d=\"M12 3v18\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M3 15h18\"/>"};</script>
 </head>
 <body>
-<header>
-  <div class="wordmark">
-    <div class="belt-stack" aria-hidden="true"><i style="background:#E8E6DF"></i><i style="background:#3B82F6"></i><i style="background:#8B5CF6"></i><i style="background:#8A5A2B"></i><i style="background:#2B2F36"></i></div>
-    <div><h1>Tatami&nbsp;SQL</h1><div class="sub">grapple your way from white to black belt</div></div>
-  </div>
-  <div class="topspace"></div>
-  <div class="stat"><span>XP</span><b id="xp">0</b></div>
-  <div class="ovbar"><div class="ovtrack"><i id="overall-fill"></i></div><div id="overall-label"></div></div>
-  <button id="reset-btn" class="ghost">Reset</button>
-</header>
+<div id="app">
+  <header id="appbar">
+    <button class="brand" id="brand-btn" aria-label="Go to dashboard">
+      <div class="belt-stack" aria-hidden="true"><i style="background:#E8E6DF"></i><i style="background:#3B82F6"></i><i style="background:#8B5CF6"></i><i style="background:#8A5A2B"></i><i style="background:#2B2F36"></i></div>
+      <h1>Tatami&nbsp;SQL</h1>
+    </button>
+    <div class="spacer"></div>
+    <span class="chip streak" id="hdr-streak" title="Daily streak"><span class="lc" data-ic="flame"></span><b id="streak-n">0</b></span>
+    <span class="chip xp" title="Experience points"><span class="lc" data-ic="award"></span>XP <b id="xp">0</b></span>
+  </header>
+
+  <div id="shell">
+    <nav id="sidebar" aria-label="Primary"></nav>
+    <div id="content">
+      <section id="view-dashboard" class="view"></section>
+      <section id="view-beltmap" class="view hidden"></section>
+      <section id="view-topics" class="view hidden"></section>
+      <section id="view-library" class="view hidden"></section>
+      <section id="view-sandbox" class="view hidden"></section>
+      <section id="view-stats" class="view hidden"></section>
+      <section id="view-settings" class="view hidden"></section>
+
+      <section id="view-train" class="view hidden">
+        <div class="train-top">
+          <button class="backbtn" id="train-back"><span class="lc" data-ic="chevron-left"></span> Back</button>
+          <span class="spacer" style="flex:1"></span>
+        </div>
 
 <main>
   <aside class="rail-wrap card">
@@ -358,6 +579,21 @@
     </div>
   </aside>
 </main>
+      </section><!-- /view-train -->
+    </div><!-- /content -->
+  </div><!-- /shell -->
+
+  <nav id="bottomnav" aria-label="Sections"></nav>
+</div><!-- /app -->
+
+<div id="more-sheet" class="overlay hidden">
+  <div class="sheet">
+    <h2 style="font-size:19px;margin:0 0 4px">More</h2>
+    <p class="lead" style="margin:0 0 14px">Sandbox, stats and settings.</p>
+    <div class="more-list" id="more-list"></div>
+    <button class="primary-btn" id="more-close" style="margin-top:14px">Close</button>
+  </div>
+</div>
 
 <div id="briefing-overlay" class="overlay hidden">
   <div class="sheet">
@@ -1417,7 +1653,13 @@ const RUN_ORDER = [
 const WRITE_ORDER = ['SELECT', 'FROM', 'JOIN\u2026ON', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT'];
 
 /* ===== State ===== */
-const state = { ladders: {}, m: 0, t: 0, solved: {}, xp: 0, mode: 'ladder', randomEx: null, attempts: 0, revealed: false, briefingSeen: {} };
+const state = { ladders: {}, m: 0, t: 0, solved: {}, xp: 0, mode: 'ladder', randomEx: null, attempts: 0, revealed: false, briefingSeen: {},
+  /* Phase 1 tracking */
+  stats: { byBelt: {} },                       // byBelt[belt] = {attempts, correct, timeMs}
+  history: [],                                 // [{ts, belt, tier, exKey, ok, sql}], newest last, capped
+  streak: { current: 0, longest: 0, lastDay: null },
+  ui: { view: 'dashboard', lastTrain: null }   // lastTrain = {belt, tier, mode}
+};
 
 /* ===== Persistence (localStorage) =====
    Ladders are regenerated deterministically from a fixed seed, so we only
@@ -1427,12 +1669,16 @@ const SAVE_KEY = 'tatami-sql.save.v1';
 function persist() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 1,
+      v: 2,
       xp: state.xp,
       solved: state.solved,
       m: state.m,
       t: state.t,
-      briefingSeen: state.briefingSeen
+      briefingSeen: state.briefingSeen,
+      stats: state.stats,
+      history: state.history,
+      streak: state.streak,
+      ui: state.ui
     }));
   } catch (e) { /* storage full / unavailable — progress just won't persist */ }
 }
@@ -1447,6 +1693,10 @@ function loadSaved() {
     if (d.briefingSeen && typeof d.briefingSeen === 'object') state.briefingSeen = d.briefingSeen;
     if (typeof d.m === 'number' && d.m >= 0 && d.m < BELTS.length) state.m = d.m | 0;
     if (typeof d.t === 'number' && d.t >= 0 && d.t < 20) state.t = d.t | 0;
+    if (d.stats && typeof d.stats === 'object' && d.stats.byBelt) state.stats = d.stats;
+    if (Array.isArray(d.history)) state.history = d.history;
+    if (d.streak && typeof d.streak === 'object') state.streak = d.streak;
+    if (d.ui && typeof d.ui === 'object') state.ui = d.ui;
     return true;
   } catch (e) { return false; }
 }
@@ -1620,7 +1870,7 @@ function runQuery() {
   const sql = $('#editor').value.trim();
   if (!sql) { showResult(null, 'Type a query first, then press Run (or Ctrl/Cmd + Enter).', 'warn'); return; }
   state.lastAttempt = sql;
-  let got; try { got = MiniSQL.run(sql, DB); } catch (e) { state.attempts++; showResult(null, '<b>That didn\u2019t run.</b> ' + escapeHtml(e.message), 'err'); maybeOfferExplain(); shake(); return; }
+  let got; try { got = MiniSQL.run(sql, DB); } catch (e) { state.attempts++; logAttempt(false, sql); showResult(null, '<b>That didn\u2019t run.</b> ' + escapeHtml(e.message), 'err'); maybeOfferExplain(); shake(); return; }
 
   const ex = curEx();
   let expected; try { expected = MiniSQL.run(ex.sol, DB); } catch (e) { expected = null; }
@@ -1628,10 +1878,10 @@ function runQuery() {
   if (correct && ex.requireColumns) {
     const have = got.columns.map(function (c) { return c.toLowerCase(); });
     correct = ex.requireColumns.every(function (rc) { return have.indexOf(rc.toLowerCase()) >= 0; });
-    if (!correct) { state.attempts++; showResult(got, 'Close \u2014 the rows are right, but one column needs the label <b>' + ex.requireColumns[0] + '</b>. Use <code>AS ' + ex.requireColumns[0] + '</code>.', 'warn'); maybeOfferExplain(); return; }
+    if (!correct) { state.attempts++; logAttempt(false, sql); showResult(got, 'Close \u2014 the rows are right, but one column needs the label <b>' + ex.requireColumns[0] + '</b>. Use <code>AS ' + ex.requireColumns[0] + '</code>.', 'warn'); maybeOfferExplain(); return; }
   }
-  if (correct) onSolved(got);
-  else { state.attempts++; showResult(got, '<b>Not quite.</b> ' + quickWhy(got, expected, ex), 'warn'); maybeOfferExplain(); shake(); }
+  if (correct) { logAttempt(true, sql); onSolved(got); }
+  else { state.attempts++; logAttempt(false, sql); showResult(got, '<b>Not quite.</b> ' + quickWhy(got, expected, ex), 'warn'); maybeOfferExplain(); shake(); }
 }
 function quickWhy(got, expected, ex) {
   if (!expected) return 'Compare your result with the expected answer.';
@@ -1705,8 +1955,9 @@ function backToLadder() { state.mode = 'ladder'; state.t = firstUnsolved(belt())
 function bumpXp() { const x = $('#xp'); x.textContent = state.xp; x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); }
 function updateProgress() {
   const pct = Math.round(100 * solvedLadderCount() / totalLadder());
-  $('#overall-fill').style.width = pct + '%';
-  $('#overall-label').textContent = solvedLadderCount() + ' / ' + totalLadder() + ' challenges';
+  const fill = $('#overall-fill'), label = $('#overall-label');
+  if (fill) fill.style.width = pct + '%';
+  if (label) label.textContent = solvedLadderCount() + ' / ' + totalLadder() + ' challenges';
 }
 function shake() { const e = $('#editor-wrap'); e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); }
 function burst() {
@@ -1811,10 +2062,22 @@ window.addEventListener('DOMContentLoaded', function () {
   $('#new-random-btn').onclick = newRandom;
   $('#back-ladder-btn').onclick = backToLadder;
   $('#editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); } });
-  $('#reset-btn').onclick = function () { if (!confirm('Reset all progress? This clears saved XP, solved challenges and belt position.')) return; clearSaved(); state.solved = {}; state.xp = 0; state.briefingSeen = {}; goBelt(0); };
-  // show the current belt's briefing only if it hasn't been seen yet
-  if (!state.briefingSeen[belt()]) showBriefing();
+  // Reset now lives in Settings; wired in the shell. Landing view is the Dashboard,
+  // so the belt briefing is shown on belt entry (goBelt), not on app load.
 });
+
+/* Full progress reset — used by Settings. Clears saved data incl. stats/history. */
+function resetProgress() {
+  if (!confirm('Reset ALL progress? This clears XP, solved challenges, belt position, stats and history.')) return;
+  clearSaved();
+  state.solved = {}; state.xp = 0; state.briefingSeen = {};
+  state.stats = { byBelt: {} }; state.history = []; state.streak = { current: 0, longest: 0, lastDay: null };
+  state.ui = { view: 'dashboard', lastTrain: null };
+  state.m = 0; state.t = 0;
+  bumpXp();
+  if (typeof renderShell === 'function') renderShell();
+  if (typeof showView === 'function') showView('dashboard');
+}
 
 /* ===== Service worker (offline app shell) ===== */
 if ('serviceWorker' in navigator) {
@@ -1825,6 +2088,541 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+</script>
+<script>
+/* ============================================================
+   Navigation shell (Phase 1) — wraps the existing exercise
+   content in Dashboard / Belt Map / Practice / Library /
+   Sandbox / Stats / Settings, plus tracking (attempts, streak,
+   time). No exercise content is changed here.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  /* ---------- icons ---------- */
+  function icon(name, size) {
+    var s = size || 20;
+    var inner = (window.LC && window.LC[name]) || '';
+    return '<svg class="lc" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+  }
+  function hydrateIcons(root) {
+    (root || document).querySelectorAll('[data-ic]').forEach(function (elm) {
+      var wrap = document.createElement('span');
+      wrap.innerHTML = icon(elm.getAttribute('data-ic'), elm.getAttribute('data-sz') || 18);
+      var svg = wrap.firstChild;
+      if (elm.className) svg.setAttribute('class', 'lc ' + elm.className.replace(/\blc\b/, '').trim());
+      elm.replaceWith(svg);
+    });
+  }
+  window.icon = icon;
+
+  /* ---------- custom belt / knot SVG (parameterized by belt colour) ---------- */
+  var BELT_VIS = {
+    white: '#E8E6DF', blue: '#3B82F6', purple: '#8B5CF6', brown: '#8A5A2B', black: '#2B2F36',
+    coral: ['#C0392B', '#20242B'],   // red-and-black split (BJJ coral)
+    red:   '#B01E1E'                 // solid red
+  };
+  function beltSVG(id, size, stripes) {
+    var s = size || 36, c = BELT_VIS[id] || '#888';
+    var split = Array.isArray(c), A = split ? c[0] : c, B = split ? c[1] : c;
+    var ol = 'stroke="rgba(0,0,0,.30)" stroke-width="0.6"';
+    var band, knot, tails;
+    if (split) {
+      band = '<rect x="1" y="10.4" width="11.6" height="6.2" rx="1.4" fill="' + A + '" ' + ol + '/>' +
+             '<rect x="11.4" y="10.4" width="11.6" height="6.2" rx="1.4" fill="' + B + '" ' + ol + '/>';
+      knot = '<rect x="9" y="8.3" width="3.1" height="10.4" rx="1.3" fill="' + A + '" ' + ol + '/>' +
+             '<rect x="11.9" y="8.3" width="3.1" height="10.4" rx="1.3" fill="' + B + '" ' + ol + '/>';
+      tails = '<rect x="9.5" y="16.4" width="1.9" height="4.4" rx="0.9" fill="' + A + '"/>' +
+              '<rect x="12.6" y="16.4" width="1.9" height="4.4" rx="0.9" fill="' + B + '"/>';
+    } else {
+      band = '<rect x="1" y="10.4" width="22" height="6.2" rx="2" fill="' + A + '" ' + ol + '/>';
+      knot = '<rect x="9" y="8.3" width="6" height="10.4" rx="1.5" fill="' + A + '" ' + ol + '/>';
+      tails = '<rect x="9.5" y="16.4" width="1.9" height="4.4" rx="0.9" fill="' + A + '" ' + ol + '/>' +
+              '<rect x="12.6" y="16.4" width="1.9" height="4.4" rx="0.9" fill="' + A + '" ' + ol + '/>';
+    }
+    var hi = '<rect x="1.6" y="10.7" width="20.8" height="1.3" rx="0.6" fill="rgba(255,255,255,.16)"/>';
+    var st = '';
+    var n = Math.max(0, Math.min(4, stripes || 0));
+    for (var i = 0; i < n; i++) st += '<rect x="' + (16.3 + i * 1.5) + '" y="11.1" width="0.8" height="4.8" rx="0.3" fill="#E8B14C"/>';
+    return '<svg class="belticon" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      band + hi + tails + knot + st + '</svg>';
+  }
+  window.beltSVG = beltSVG;
+
+  /* ---------- helpers ---------- */
+  var $ = function (s) { return document.querySelector(s); };
+  var byId = function (s) { return document.getElementById(s); };
+  var isBelt = function (b) { return BELTS.indexOf(b) >= 0; };
+  function stripText(html) { var d = document.createElement('div'); d.innerHTML = html; return d.textContent || ''; }
+  function beltStats(b) {
+    if (!state.stats) state.stats = { byBelt: {} };
+    if (!state.stats.byBelt[b]) state.stats.byBelt[b] = { attempts: 0, correct: 0, timeMs: 0 };
+    return state.stats.byBelt[b];
+  }
+  function ensureTracking() {
+    if (!state.stats || !state.stats.byBelt) state.stats = { byBelt: {} };
+    if (!Array.isArray(state.history)) state.history = [];
+    if (!state.streak) state.streak = { current: 0, longest: 0, lastDay: null };
+    if (!state.ui) state.ui = { view: 'dashboard', lastTrain: null };
+  }
+  function fmtTime(ms) {
+    ms = ms || 0; var s = Math.round(ms / 1000);
+    if (s < 60) return s + 's';
+    var m = Math.round(s / 60);
+    if (m < 60) return m + 'm';
+    var h = Math.floor(m / 60); return h + 'h ' + (m % 60) + 'm';
+  }
+
+  /* ---------- streak ---------- */
+  function dayStr(ts) { var d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function updateStreak() {
+    var today = dayStr(Date.now()), st = state.streak;
+    if (st.lastDay === today) return;
+    var y = new Date(); y.setDate(y.getDate() - 1);
+    st.current = (st.lastDay === dayStr(y.getTime())) ? st.current + 1 : 1;
+    st.lastDay = today;
+    if (st.current > st.longest) st.longest = st.current;
+  }
+  function effectiveStreak() {
+    var st = state.streak; if (!st.lastDay) return 0;
+    var today = dayStr(Date.now()); var y = new Date(); y.setDate(y.getDate() - 1);
+    return (st.lastDay === today || st.lastDay === dayStr(y.getTime())) ? st.current : 0;
+  }
+  function renderStreakChip() {
+    var n = effectiveStreak();
+    if (byId('streak-n')) byId('streak-n').textContent = n;
+    var chip = byId('hdr-streak');
+    if (chip) chip.classList.toggle('cold', state.streak.lastDay !== dayStr(Date.now()));
+  }
+
+  /* ---------- attempt logging (called from runQuery) ---------- */
+  window.logAttempt = function (ok, sql) {
+    ensureTracking();
+    var b = belt();
+    var ex = curEx();
+    var tier = ex ? ex.tier : 0;
+    var exKey = state.mode === 'random' ? (b + '#random') : (b + '#' + state.t);
+    var s = beltStats(b); s.attempts++; if (ok) s.correct++;
+    state.history.push({ ts: Date.now(), belt: b, tier: tier, exKey: exKey, ok: !!ok, sql: String(sql || '').slice(0, 400) });
+    if (state.history.length > 300) state.history = state.history.slice(-300);
+    updateStreak();
+    state.ui.lastTrain = { belt: b, idx: state.t, mode: state.mode };
+    renderStreakChip();
+    persist();
+  };
+
+  /* ---------- time on the train view ---------- */
+  var clock = null;
+  function enterClock() { clock = { belt: belt(), t0: Date.now() }; }
+  function flushClock() {
+    if (!clock) return;
+    var dt = Date.now() - clock.t0;
+    if (dt > 1500 && dt < 1000 * 60 * 30) beltStats(clock.belt).timeMs += dt;   // ignore idle >30m / accidental
+    state.ui.lastTrain = { belt: belt(), idx: state.t, mode: state.mode };
+    clock = null; persist();
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushClock(); else if (state.ui && state.ui.view === 'train') enterClock(); });
+  window.addEventListener('beforeunload', flushClock);
+
+  /* ---------- navigation model ---------- */
+  var NAV = [
+    { id: 'dashboard', label: 'Home', ic: 'layout-dashboard' },
+    { id: 'beltmap', label: 'Belt Map', ic: 'map' },
+    { id: 'topics', label: 'Practice', ic: 'shapes' },
+    { id: 'library', label: 'Library', ic: 'library' },
+    { id: 'sandbox', label: 'Sandbox', ic: 'flask-conical' },
+    { id: 'stats', label: 'Stats', ic: 'chart-column' },
+    { id: 'settings', label: 'Settings', ic: 'settings' }
+  ];
+  var BOTTOM = ['dashboard', 'beltmap', 'topics', 'library', '__more'];
+  var MORE_IDS = ['sandbox', 'stats', 'settings'];
+  var navLabel = function (id) { for (var i = 0; i < NAV.length; i++) if (NAV[i].id === id) return NAV[i].label; return id; };
+  var navIcon = function (id) { for (var i = 0; i < NAV.length; i++) if (NAV[i].id === id) return NAV[i].ic; return 'circle'; };
+
+  function renderSidebar() {
+    byId('sidebar').innerHTML =
+      NAV.map(function (n) {
+        return '<button class="navitem" data-view="' + n.id + '">' + icon(n.ic, 19) + '<span>' + n.label + '</span></button>';
+      }).join('') +
+      '<div class="nav-foot">Tatami SQL · v1.1</div>';
+    byId('sidebar').querySelectorAll('[data-view]').forEach(function (btn) {
+      btn.onclick = function () { showView(btn.getAttribute('data-view')); };
+    });
+  }
+  function renderBottomNav() {
+    byId('bottomnav').innerHTML = BOTTOM.map(function (id) {
+      if (id === '__more') return '<button class="tabitem" data-more="1">' + icon('ellipsis', 22) + '<span>More</span></button>';
+      return '<button class="tabitem" data-view="' + id + '">' + icon(navIcon(id), 22) + '<span>' + navLabel(id) + '</span></button>';
+    }).join('');
+    byId('bottomnav').querySelectorAll('[data-view]').forEach(function (btn) { btn.onclick = function () { showView(btn.getAttribute('data-view')); }; });
+    byId('bottomnav').querySelector('[data-more]').onclick = openMore;
+  }
+  function renderMoreList() {
+    byId('more-list').innerHTML = MORE_IDS.map(function (id) {
+      return '<button class="more-item" data-view="' + id + '">' + icon(navIcon(id), 20) + '<span>' + navLabel(id) + '</span></button>';
+    }).join('');
+    byId('more-list').querySelectorAll('[data-view]').forEach(function (btn) {
+      btn.onclick = function () { closeMore(); showView(btn.getAttribute('data-view')); };
+    });
+  }
+  function openMore() { byId('more-sheet').classList.remove('hidden'); }
+  function closeMore() { byId('more-sheet').classList.add('hidden'); }
+
+  function setActiveNav(id) {
+    byId('sidebar').querySelectorAll('.navitem').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-view') === id); });
+    var bottomActive = (BOTTOM.indexOf(id) >= 0) ? id : (MORE_IDS.indexOf(id) >= 0 ? '__more' : null);
+    byId('bottomnav').querySelectorAll('.tabitem').forEach(function (b) {
+      var v = b.getAttribute('data-view') || (b.getAttribute('data-more') ? '__more' : null);
+      b.classList.toggle('active', v === bottomActive);
+    });
+  }
+
+  /* ---------- router ---------- */
+  var RENDERERS = {};
+  window.showView = function (id, ctx) {
+    ensureTracking();
+    if (state.ui.view === 'train' && id !== 'train') flushClock();
+    document.querySelectorAll('#content > .view').forEach(function (v) { v.classList.add('hidden'); });
+    var v = byId('view-' + id); if (!v) return;
+    v.classList.remove('hidden');
+    v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
+    state.ui.view = id;
+    if (RENDERERS[id]) RENDERERS[id](ctx);
+    if (id === 'train') enterClock();
+    setActiveNav(id);
+    window.scrollTo(0, 0);
+    persist();
+  };
+
+  /* ---------- open an exercise (enters the train view) ---------- */
+  window.openTrain = function (beltId, idx, from) {
+    if (!isBelt(beltId)) return;
+    state.ui.trainFrom = from || 'beltmap';
+    state.m = BELTS.indexOf(beltId);
+    state.mode = 'ladder';
+    state.t = (typeof idx === 'number') ? idx : firstUnsolved(beltId);
+    resetAttempt();
+    renderAll(); clearEditor();
+    state.ui.lastTrain = { belt: beltId, idx: state.t, mode: 'ladder' };
+    showView('train');
+    if (!state.briefingSeen[beltId]) showBriefing();
+    persist();
+  };
+
+  /* ============================================================
+     View renderers
+     ============================================================ */
+
+  /* Dashboard */
+  RENDERERS.dashboard = function () {
+    var b = belt(), meta = BELT_META[b];
+    var solvedIn = beltSolved(b), stripes = Math.min(4, Math.floor(solvedIn / 5));
+    var lt = (state.ui.lastTrain && isBelt(state.ui.lastTrain.belt)) ? state.ui.lastTrain : { belt: b, idx: firstUnsolved(b) };
+    var contLabel = 'Continue: ' + cap(lt.belt) + ' · Challenge ' + ((lt.idx | 0) + 1);
+    var timeTotal = 0; for (var k in state.stats.byBelt) timeTotal += state.stats.byBelt[k].timeMs || 0;
+    var stripeHtml = '<div class="stripes">' + [0, 1, 2, 3].map(function (i) { return '<i class="' + (i < stripes ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+
+    byId('view-dashboard').innerHTML =
+      '<div class="view-head"><h2 class="view-title">' + icon('layout-dashboard', 22) + 'Dashboard</h2>' +
+        '<p class="view-sub">Your dojo at a glance.</p></div>' +
+
+      '<div class="card dash-hero">' +
+        '<div class="belticon">' + beltSVG(b, 60, stripes) + '</div>' +
+        '<div class="dh-meta">' +
+          '<div class="dh-belt">' + cap(b) + ' belt · ' + solvedIn + '/20</div>' +
+          '<div class="dh-title">' + meta.title + '</div>' +
+          '<div class="dh-kicker">' + meta.kicker + '</div>' + stripeHtml +
+        '</div></div>' +
+
+      '<div style="margin:12px 0"><button class="continue-btn" id="dash-continue">' + icon('play', 19) + contLabel + '</button></div>' +
+
+      '<div class="stat-grid">' +
+        statCell('award', 'XP', state.xp) +
+        statCell('flame', 'Streak', effectiveStreak() + '<small> day' + (effectiveStreak() === 1 ? '' : 's') + '</small>') +
+        statCell('circle-check', 'Solved', solvedLadderCount() + '<small> /100</small>') +
+        statCell('clock', 'Time', fmtTime(timeTotal)) +
+      '</div>' +
+
+      '<div class="card ovbar2" style="margin-top:12px">' +
+        '<div class="ovh"><span>Overall progress</span><span id="overall-label"></span></div>' +
+        '<div class="ovtrack"><i id="overall-fill"></i></div></div>' +
+
+      '<div class="card" style="margin-top:12px;padding:14px 16px">' +
+        '<div class="ovh" style="margin-bottom:10px"><span>Jump back in</span></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button class="fchip" data-go="beltmap">' + icon('map', 14) + ' Belt Map</button>' +
+          '<button class="fchip" data-go="topics">' + icon('shapes', 14) + ' Practice by topic</button>' +
+          '<button class="fchip" data-go="sandbox">' + icon('flask-conical', 14) + ' Sandbox</button>' +
+        '</div></div>';
+
+    updateProgress();
+    byId('dash-continue').onclick = function () { openTrain(lt.belt, lt.idx | 0, 'dashboard'); };
+    byId('view-dashboard').querySelectorAll('[data-go]').forEach(function (btn) { btn.onclick = function () { showView(btn.getAttribute('data-go')); }; });
+  };
+  function statCell(ic, label, val) {
+    return '<div class="card stat-cell"><div class="sc-top">' + icon(ic, 14) + label + '</div><div class="sc-val">' + val + '</div></div>';
+  }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  /* Belt Map */
+  var BELT_FULL = ['white', 'blue', 'purple', 'brown', 'black', 'coral', 'red'];
+  var BELT_FULL_META = {
+    coral: { title: 'Advanced set ops', kicker: 'UNION · window fns (coming soon)' },
+    red:   { title: 'Mastery', kicker: 'the final grade (coming soon)' }
+  };
+  RENDERERS.beltmap = function () {
+    var rows = BELT_FULL.map(function (b) {
+      var locked = !isBelt(b);
+      var kicker = isBelt(b) ? BELT_META[b].kicker : BELT_FULL_META[b].kicker;
+      var title = isBelt(b) ? BELT_META[b].title : BELT_FULL_META[b].title;
+      var done = isBelt(b) && beltDone(b);
+      var current = isBelt(b) && BELTS[state.m] === b;
+      var solved = isBelt(b) ? beltSolved(b) : 0;
+      var pct = isBelt(b) ? Math.round(100 * solved / 20) : 0;
+      var iconHtml = locked
+        ? '<span class="locked-wrap">' + beltSVG(b, 40) + '<span class="lockbadge">' + icon('lock', 9) + '</span></span>'
+        : beltSVG(b, 40, Math.min(4, Math.floor(solved / 5)));
+      var tag = done ? '<span class="tag done">done</span>' : (current ? '<span class="tag current">current</span>' : (locked ? '<span class="tag soon">soon</span>' : ''));
+      var prog = locked ? '<div class="bm-prog">Content coming in a later phase</div>'
+        : '<div class="bm-prog">' + solved + ' / 20 solved</div><div class="bm-mini"><i style="width:' + pct + '%"></i></div>';
+      return '<div class="card beltrow' + (locked ? ' locked' : '') + (current ? ' current' : '') + '" data-belt="' + b + '"' + (locked ? '' : ' role="button" tabindex="0"') + '>' +
+        '<div class="belticon">' + iconHtml + '</div>' +
+        '<div class="bm-meta"><div class="bm-name">' + cap(b) + '<span></span>' + tag + '</div>' +
+        '<div class="bm-kicker">' + kicker + '</div>' + prog + '</div>' +
+        (locked ? '<span class="bm-go">' + icon('lock', 18) + '</span>' : '<span class="bm-go">' + icon('chevron-right', 20) + '</span>') +
+        '</div>';
+    }).join('');
+    byId('view-beltmap').innerHTML =
+      '<div class="view-head"><h2 class="view-title">' + icon('map', 22) + 'Belt Map</h2>' +
+        '<p class="view-sub">White to Red. Tap a belt to train it.</p></div>' +
+      '<div class="beltmap">' + rows + '</div>';
+    byId('view-beltmap').querySelectorAll('.beltrow:not(.locked)').forEach(function (row) {
+      var b = row.getAttribute('data-belt');
+      row.onclick = function () { openTrain(b, undefined, 'beltmap'); };
+    });
+  };
+
+  /* Practice by Topic */
+  var TOPICS = [
+    { name: 'Selecting columns', sql: 'SELECT · FROM', belt: 'white', ic: 'columns-3' },
+    { name: 'Filtering rows', sql: 'WHERE · AND/OR · LIKE', belt: 'blue', ic: 'funnel' },
+    { name: 'Sorting & limiting', sql: 'ORDER BY · LIMIT · DISTINCT', belt: 'purple', ic: 'arrow-down-up' },
+    { name: 'Aggregates & grouping', sql: 'COUNT · GROUP BY · HAVING', belt: 'brown', ic: 'layers' },
+    { name: 'Joining tables', sql: 'INNER / LEFT JOIN', belt: 'black', ic: 'combine' },
+    { name: 'Window functions', sql: 'OVER · PARTITION BY', locked: true, ic: 'square-stack' },
+    { name: 'Subqueries', sql: 'nested SELECT', locked: true, ic: 'braces' }
+  ];
+  RENDERERS.topics = function () {
+    var cards = TOPICS.map(function (t) {
+      var locked = !!t.locked;
+      var col = locked ? 'var(--tx-faint)' : (BELT_COLORS[t.belt] === '#E8E6DF' ? '#cfd3da' : BELT_COLORS[t.belt]);
+      var prog = locked ? '<div class="topic-prog">Coming soon</div>'
+        : '<div class="topic-prog">' + beltSolved(t.belt) + ' / 20 solved</div>';
+      var lock = locked ? '<span class="locked-wrap" style="margin-left:auto"><span class="lockbadge" style="position:static;border:none;background:none">' + icon('lock', 14) + '</span></span>' : '';
+      return '<div class="card topic-card' + (locked ? ' locked' : '') + '"' + (locked ? '' : ' data-belt="' + t.belt + '"') + '>' +
+        '<div class="topic-ic" style="color:' + col + '">' + icon(t.ic, 22) + '</div>' +
+        '<div class="topic-meta"><div class="topic-name">' + t.name + '</div>' +
+        '<div class="topic-sql">' + t.sql + '</div>' + prog + '</div>' + lock + '</div>';
+    }).join('');
+    byId('view-topics').innerHTML =
+      '<div class="view-head"><h2 class="view-title">' + icon('shapes', 22) + 'Practice by Topic</h2>' +
+        '<p class="view-sub">Jump straight to a concept instead of belt order.</p></div>' +
+      '<div class="topic-grid">' + cards + '</div>';
+    byId('view-topics').querySelectorAll('.topic-card[data-belt]').forEach(function (card) {
+      var b = card.getAttribute('data-belt');
+      card.onclick = function () { openTrain(b, undefined, 'topics'); };
+    });
+  };
+
+  /* Exercise Library */
+  var libFilter = { q: '', belt: 'all', status: 'all' };
+  function allExercises() {
+    var list = [];
+    BELTS.forEach(function (b) {
+      (state.ladders[b] || []).forEach(function (ex, idx) {
+        list.push({ belt: b, idx: idx, tier: ex.tier, prompt: ex.prompt, sol: ex.sol, solved: !!state.solved[b + '#' + idx] });
+      });
+    });
+    return list;
+  }
+  RENDERERS.library = function () {
+    var beltChips = ['all'].concat(BELTS).map(function (b) {
+      return '<button class="fchip' + (libFilter.belt === b ? ' on' : '') + '" data-belt="' + b + '">' + (b === 'all' ? 'All belts' : b) + '</button>';
+    }).join('');
+    var statusChips = [['all', 'All'], ['unsolved', 'Unsolved'], ['solved', 'Solved']].map(function (s) {
+      return '<button class="fchip' + (libFilter.status === s[0] ? ' on' : '') + '" data-status="' + s[0] + '">' + s[1] + '</button>';
+    }).join('');
+    byId('view-library').innerHTML =
+      '<div class="view-head"><h2 class="view-title">' + icon('library', 22) + 'Exercise Library</h2>' +
+        '<p class="view-sub">All 100 belt challenges — search and filter.</p></div>' +
+      '<div class="lib-controls">' +
+        '<div class="lib-search">' + icon('search', 16) + '<input id="lib-q" type="search" placeholder="Search prompts…" autocomplete="off"></div>' +
+        '<div class="lib-filters">' + beltChips + '</div>' +
+        '<div class="lib-filters">' + statusChips + '</div>' +
+      '</div>' +
+      '<div class="lib-list" id="lib-list"></div>';
+    var q = byId('lib-q'); q.value = libFilter.q;
+    q.oninput = function () { libFilter.q = q.value; renderLibList(); };
+    byId('view-library').querySelectorAll('[data-belt]').forEach(function (c) { c.onclick = function () { libFilter.belt = c.getAttribute('data-belt'); RENDERERS.library(); }; });
+    byId('view-library').querySelectorAll('[data-status]').forEach(function (c) { c.onclick = function () { libFilter.status = c.getAttribute('data-status'); RENDERERS.library(); }; });
+    renderLibList();
+    if (libFilter.q) q.focus();
+  };
+  function renderLibList() {
+    var q = libFilter.q.trim().toLowerCase();
+    var rows = allExercises().filter(function (e) {
+      if (libFilter.belt !== 'all' && e.belt !== libFilter.belt) return false;
+      if (libFilter.status === 'solved' && !e.solved) return false;
+      if (libFilter.status === 'unsolved' && e.solved) return false;
+      if (q && stripText(e.prompt).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    var host = byId('lib-list');
+    if (!rows.length) { host.innerHTML = '<div class="lib-empty">No exercises match.</div>'; return; }
+    host.innerHTML = rows.map(function (e) {
+      return '<div class="card lib-row" data-belt="' + e.belt + '" data-idx="' + e.idx + '">' +
+        '<span class="lib-dot" style="background:' + BELT_COLORS[e.belt] + '"></span>' +
+        '<div class="lib-body"><div class="lib-tags">' + e.belt + ' · tier ' + e.tier + ' · #' + (e.idx + 1) + '</div>' +
+        '<div class="lib-prompt">' + e.prompt + '</div></div>' +
+        (e.solved ? '<span class="lib-check">' + icon('circle-check', 18) + '</span>' : '<span class="bm-go">' + icon('chevron-right', 18) + '</span>') +
+        '</div>';
+    }).join('');
+    host.querySelectorAll('.lib-row').forEach(function (row) {
+      row.onclick = function () { openTrain(row.getAttribute('data-belt'), +row.getAttribute('data-idx'), 'library'); };
+    });
+  }
+
+  /* Sandbox */
+  var SB_SAMPLES = [
+    'SELECT * FROM members',
+    "SELECT name, belt FROM members WHERE age > 30",
+    'SELECT belt, COUNT(*) FROM members GROUP BY belt',
+    'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id'
+  ];
+  RENDERERS.sandbox = function () {
+    var schema = Object.keys(SCHEMA).map(function (t) {
+      var cols = SCHEMA[t].map(function (c) { return '<span class="col-chip">' + c + '</span>'; }).join('');
+      return '<div class="tbl-card"><div class="tbl-head"><span class="tbl-name">' + t + '</span>' +
+        '<button class="peek-btn" data-peek="' + t + '">peek</button></div><div class="tbl-cols">' + cols + '</div></div>';
+    }).join('');
+    byId('view-sandbox').innerHTML =
+      '<div class="view-head"><h2 class="view-title">' + icon('flask-conical', 22) + 'Sandbox</h2>' +
+        '<p class="view-sub">Free query mode against the dojo dataset — no grading.</p></div>' +
+      '<div class="card editor-card" style="margin-bottom:12px">' +
+        '<div class="editor-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="lbl">sandbox.sql</span><span class="spacer" style="flex:1"></span><span class="kbd">Ctrl/Cmd + Enter</span></div>' +
+        '<textarea id="sb-editor" spellcheck="false" placeholder="SELECT * FROM members">SELECT * FROM members</textarea>' +
+        '<div class="actions"><button class="btn btn-run" id="sb-run">' + icon('play', 16) + ' Run</button>' +
+        '<button class="btn btn-hint" id="sb-clear">Clear</button></div></div>' +
+      '<div class="sb-samples" id="sb-samples"></div>' +
+      '<div id="sb-feedback" class="feedback" style="margin:12px 0"></div>' +
+      '<div class="card res-card"><div id="sb-result"></div></div>' +
+      '<div class="card" style="margin-top:14px"><div class="side-head">The dojo database</div>' +
+        '<div class="side-note">Tap <b>peek</b> to dump a table.</div><div id="schema" style="display:flex;flex-direction:column;gap:8px;padding:0 12px 14px">' + schema + '</div></div>';
+
+    byId('sb-samples').innerHTML = SB_SAMPLES.map(function (s, i) { return '<button data-s="' + i + '">' + escapeHtml(s.length > 46 ? s.slice(0, 44) + '…' : s) + '</button>'; }).join('');
+    byId('sb-samples').querySelectorAll('[data-s]').forEach(function (btn) { btn.onclick = function () { byId('sb-editor').value = SB_SAMPLES[+btn.getAttribute('data-s')]; sbRun(); }; });
+    byId('sb-run').onclick = sbRun;
+    byId('sb-clear').onclick = function () { byId('sb-editor').value = ''; byId('sb-result').innerHTML = ''; byId('sb-feedback').className = 'feedback'; byId('sb-feedback').innerHTML = ''; byId('sb-editor').focus(); };
+    byId('sb-editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sbRun(); } });
+    byId('view-sandbox').querySelectorAll('[data-peek]').forEach(function (btn) {
+      btn.onclick = function () { var t = btn.getAttribute('data-peek'); byId('sb-editor').value = 'SELECT * FROM ' + t; sbRun(); };
+    });
+  };
+  function sbRun() {
+    var sql = byId('sb-editor').value.trim();
+    var fb = byId('sb-feedback'), out = byId('sb-result');
+    if (!sql) { fb.className = 'feedback warn'; fb.innerHTML = 'Type a query first.'; out.innerHTML = ''; return; }
+    var res;
+    try { res = MiniSQL.run(sql, DB); }
+    catch (e) { fb.className = 'feedback err'; fb.innerHTML = '<b>Error.</b> ' + escapeHtml(e.message); out.innerHTML = ''; return; }
+    fb.className = 'feedback ok'; fb.innerHTML = res.rows.length + ' row' + (res.rows.length === 1 ? '' : 's') + ' · ' + res.columns.length + ' column' + (res.columns.length === 1 ? '' : 's');
+    renderTable(out, res);
+  }
+  function renderTable(box, res) {
+    box.innerHTML = '';
+    if (!res.rows.length) { box.innerHTML = '<div class="empty">No rows.</div>'; return; }
+    var t = '<table class="res"><thead><tr>' + res.columns.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    res.rows.forEach(function (r) { t += '<tr>' + r.map(function (v) { return '<td>' + (v === null ? '<span class="nul">NULL</span>' : escapeHtml(String(v))) + '</td>'; }).join('') + '</tr>'; });
+    box.innerHTML = t + '</tbody></table>';
+  }
+
+  /* Stats / History */
+  RENDERERS.stats = function () {
+    ensureTracking();
+    var totAtt = 0, totCor = 0, totTime = 0;
+    BELTS.forEach(function (b) { var s = beltStats(b); totAtt += s.attempts; totCor += s.correct; totTime += s.timeMs; });
+    var acc = totAtt ? Math.round(100 * totCor / totAtt) : 0;
+    var head = '<div class="view-head"><h2 class="view-title">' + icon('chart-column', 22) + 'Stats & History</h2>' +
+      '<p class="view-sub">How your training is going.</p></div>';
+
+    if (!totAtt && !state.history.length) {
+      byId('view-stats').innerHTML = head + '<div class="card muted-card">No attempts yet — solve a challenge and your stats will show up here.</div>';
+      return;
+    }
+    var summary = '<div class="stat-grid" style="margin-bottom:14px">' +
+      statCell('target', 'Attempts', totAtt) +
+      statCell('circle-check', 'Accuracy', acc + '<small>%</small>') +
+      statCell('clock', 'Time', fmtTime(totTime)) +
+      statCell('flame', 'Best streak', state.streak.longest + '<small> d</small>') + '</div>';
+
+    var rows = BELTS.map(function (b) {
+      var s = beltStats(b); var a = s.attempts ? Math.round(100 * s.correct / s.attempts) : 0;
+      return '<tr><td>' + b + '</td><td class="mono">' + beltSolved(b) + '/20</td><td class="mono">' + s.attempts + '</td><td class="mono">' + (s.attempts ? a + '%' : '—') + '</td><td class="mono">' + fmtTime(s.timeMs) + '</td></tr>';
+    }).join('');
+    var table = '<div class="card" style="padding:6px 10px;margin-bottom:14px"><table class="stat-table">' +
+      '<thead><tr><th>Belt</th><th>Solved</th><th>Attempts</th><th>Accuracy</th><th>Time</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+
+    var miss = state.history.filter(function (h) { return !h.ok; }).slice(-12).reverse();
+    var mistakes = miss.length
+      ? miss.map(function (h) {
+          var ex = exByKey(h.exKey);
+          var q = ex ? stripText(ex.prompt) : (h.belt + ' · tier ' + h.tier);
+          return '<div class="card mistake" style="margin-bottom:8px"><div class="mk-q">' + escapeHtml(q) + '</div>' +
+            '<div class="mk-sql">' + escapeHtml(h.sql || '(no query)') + '</div></div>';
+        }).join('')
+      : '<div class="card muted-card">No mistakes logged — clean sheet so far.</div>';
+
+    byId('view-stats').innerHTML = head + summary + table +
+      '<div class="view-head" style="margin:6px 0 10px"><h2 class="view-title" style="font-size:16px">' + icon('rotate-ccw', 16) + 'Recent mistakes</h2></div>' + mistakes;
+  };
+  function exByKey(exKey) {
+    if (!exKey || exKey.indexOf('#') < 0) return null;
+    var p = exKey.split('#'); if (p[1] === 'random') return null;
+    var lad = state.ladders[p[0]]; return lad ? lad[+p[1]] : null;
+  }
+
+  /* Settings */
+  RENDERERS.settings = function () {
+    byId('view-settings').innerHTML =
+      '<div class="view-head"><h2 class="view-title">' + icon('settings', 22) + 'Settings</h2>' +
+        '<p class="view-sub">Manage your data.</p></div>' +
+      '<div class="card set-row"><div class="sr-meta"><div class="sr-title">Reset progress</div>' +
+        '<div class="sr-note">Clears XP, solved challenges, belt position, stats and history. Cannot be undone.</div></div>' +
+        '<button class="btn-danger" id="set-reset">' + icon('rotate-ccw', 15) + ' Reset</button></div>' +
+      '<div class="card set-row"><div class="sr-meta"><div class="sr-title">Offline &amp; install</div>' +
+        '<div class="sr-note">Tatami SQL is an installable PWA — it works offline and can be added to your home screen.</div></div>' +
+        '<span class="chip">' + icon('check', 14) + 'v1.1</span></div>';
+    byId('set-reset').onclick = resetProgress;
+  };
+
+  /* ---------- master render + boot ---------- */
+  window.renderShell = function () {
+    renderSidebar(); renderBottomNav(); renderMoreList(); renderStreakChip();
+  };
+
+  window.addEventListener('DOMContentLoaded', function () {
+    ensureTracking();
+    hydrateIcons(document);          // fills the static [data-ic] spans (appbar, back button)
+    renderShell();
+    byId('brand-btn').onclick = function () { showView('dashboard'); };
+    byId('train-back').onclick = function () { showView(state.ui.trainFrom || 'dashboard'); };
+    byId('more-close').onclick = closeMore;
+    byId('more-sheet').addEventListener('click', function (e) { if (e.target === byId('more-sheet')) closeMore(); });
+    // land on the last view used (default: dashboard); never auto-open 'train' cold
+    var start = (state.ui && state.ui.view && state.ui.view !== 'train') ? state.ui.view : 'dashboard';
+    showView(start);
+  });
+})();
 </script>
 </body>
 </html>

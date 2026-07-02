@@ -3,7 +3,7 @@
    Bump CACHE_VERSION whenever the shell assets change to force an update. */
 'use strict';
 
-const CACHE_VERSION = 'tatami-sql-v1';
+const CACHE_VERSION = 'tatami-sql-v2';
 const SHELL = [
   './',
   './index.html',
