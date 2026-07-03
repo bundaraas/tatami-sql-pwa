@@ -175,6 +175,15 @@
   .ex-sql{font-family:var(--mono);font-size:13px;background:#0d1117;border:1px solid var(--line);border-radius:9px;padding:12px 14px;color:#e8eef6;white-space:pre-wrap;margin:0 0 8px}
   .mini-btn{font-family:var(--display);font-weight:600;font-size:11.5px;background:none;border:1px solid var(--line2);color:var(--tx-dim);border-radius:7px;padding:5px 11px;cursor:pointer}
   .mini-btn:hover{color:var(--tx);border-color:var(--tx-faint)}
+  /* Phase 4 — personalized AI reveal ("coach") */
+  .ex-h-coach{color:var(--purple);display:flex;align-items:center;gap:8px}
+  .coach-badge{font-size:9px;font-weight:700;letter-spacing:.08em;background:var(--purple);color:#fff;border-radius:5px;padding:1px 6px}
+  .coach-p{font-size:13px;line-height:1.55;color:var(--tx);margin:0 0 8px}
+  .coach-p:last-child{margin-bottom:0}
+  .coach-note{font-size:11.5px;color:var(--tx-dim);margin:0 0 8px;font-style:italic}
+  .coach-loading{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--tx-dim)}
+  .coach-spin{width:14px;height:14px;border:2px solid var(--line2);border-top-color:var(--purple);border-radius:50%;animation:tspin .7s linear infinite;flex:none}
+  @keyframes tspin{to{transform:rotate(360deg)}}
   .ex-steps{margin:0;padding-left:20px;font-size:13px;color:var(--tx)}
   .ex-steps li{margin-bottom:7px}
   .step-kw{font-family:var(--mono);font-size:11px;color:var(--gold);background:#0e1218;border:1px solid var(--line);border-radius:5px;padding:1px 6px;margin-right:4px}
@@ -2139,13 +2148,46 @@ function onSolved(got) {
 }
 
 /* ===== Show & explain ===== */
+/* Phase 4 \u2014 personalized AI reveal endpoint (Cloudflare Worker).
+   Leave REVEAL_ENDPOINT as the placeholder to keep the app fully static and
+   offline: advanced belts then fall back to the same on-device breakdown as
+   every other belt. After deploying worker/, paste the Worker URL here (or set
+   localStorage 'tatami.revealEndpoint' \u2014 e.g. from the browser console). */
+const REVEAL_ENDPOINT = (function () {
+  try { var s = localStorage.getItem('tatami.revealEndpoint'); if (s) return s; } catch (e) {}
+  return 'PASTE_WORKER_URL_HERE';
+})();
+const ADVANCED_BELTS = { black: 1, coral: 1, red: 1 };  // AI reveal is gated to these
+const REVEAL_DAILY_CAP = 25;                            // client-side echo of the server cap
+
+function isAdvancedBelt(b) { return !!ADVANCED_BELTS[b]; }
+function revealConfigured() { return /^https?:\/\//i.test(REVEAL_ENDPOINT); }
+function stripTags(s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, ''); }
+function schemaSummary() { return Object.keys(SCHEMA).map(function (t) { return t + '(' + SCHEMA[t].join(', ') + ')'; }).join('; '); }
+function sampleRun(sql) { try { var r = MiniSQL.run(sql, DB); return { columns: r.columns, rows: r.rows.slice(0, 8) }; } catch (e) { return null; } }
+function revealDay() { return new Date().toISOString().slice(0, 10); }
+function revealCount() { try { var d = JSON.parse(localStorage.getItem('tatami.reveals') || '{}'); return (d && d.day === revealDay()) ? (d.count | 0) : 0; } catch (e) { return 0; } }
+function bumpRevealCount() { try { localStorage.setItem('tatami.reveals', JSON.stringify({ day: revealDay(), count: revealCount() + 1 })); } catch (e) {} }
+
+function diagListHtml(ex) {
+  var diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: MiniSQL.run, DB: DB }) : null;
+  if (!diag || !diag.length) return '<p class="coach-p">Compare your result with the answer below \u2014 a clause or value differs.</p>';
+  return '<ul class="ex-list">' + diag.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul>';
+}
+
 function showExplain() {
   const ex = curEx();
-  const diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: MiniSQL.run, DB: DB }) : null;
+  const advanced = isAdvancedBelt(ex.belt) && revealConfigured() && !!state.lastAttempt;
   const steps = SQLGen.describeSQL(ex.sol);
   let html = '';
-  if (diag && diag.length) {
-    html += '<div class="ex-block"><div class="ex-h ex-h-warn">What went wrong</div><ul class="ex-list">' + diag.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul></div>';
+  if (advanced) {
+    html += '<div class="ex-block"><div class="ex-h ex-h-coach">Your coach<span class="coach-badge">AI</span></div>' +
+      '<div id="coach-block"><div class="coach-loading"><span class="coach-spin"></span>Reading your query\u2026</div></div></div>';
+  } else {
+    const diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: MiniSQL.run, DB: DB }) : null;
+    if (diag && diag.length) {
+      html += '<div class="ex-block"><div class="ex-h ex-h-warn">What went wrong</div><ul class="ex-list">' + diag.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul></div>';
+    }
   }
   html += '<div class="ex-block"><div class="ex-h ex-h-ok">The answer</div><pre class="ex-sql">' + escapeHtml(ex.sol) + '</pre>' +
     '<button id="copy-sol" class="mini-btn">Copy into editor</button></div>';
@@ -2156,7 +2198,42 @@ function showExplain() {
   state.revealed = true;
   $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; $('#editor').focus(); };
   p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (advanced) fetchPersonalReveal(ex);
+}
 
+function coachFallback(ex, note) {
+  var block = document.getElementById('coach-block');
+  if (!block) return;
+  block.innerHTML = (note ? '<p class="coach-note">' + note + '</p>' : '') + diagListHtml(ex);
+  if (typeof highlightSQLCode === 'function') highlightSQLCode(block);
+}
+function fetchPersonalReveal(ex) {
+  if (!document.getElementById('coach-block')) return;
+  if (revealCount() >= REVEAL_DAILY_CAP) { coachFallback(ex, 'Daily AI limit reached \u2014 here\u2019s the on-device breakdown.'); return; }
+  const payload = {
+    question: stripTags(ex.prompt),
+    correctSql: ex.sol,
+    userSql: state.lastAttempt || '',
+    schema: schemaSummary(),
+    correct: sampleRun(ex.sol),
+    user: state.lastAttempt ? sampleRun(state.lastAttempt) : null
+  };
+  fetch(REVEAL_ENDPOINT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+    .then(function (res) {
+      var block = document.getElementById('coach-block');
+      if (!block) return;  // panel was closed or task changed while waiting
+      if (res.ok && res.d && res.d.explanation) {
+        bumpRevealCount();
+        var esc = escapeHtml(res.d.explanation).replace(/\n{2,}/g, '</p><p class="coach-p">').replace(/\n/g, '<br>');
+        block.innerHTML = '<p class="coach-p">' + esc + '</p>';
+      } else if (res.status === 429) {
+        coachFallback(ex, 'Daily AI limit reached \u2014 here\u2019s the on-device breakdown.');
+      } else {
+        coachFallback(ex, 'Couldn\u2019t reach the AI coach \u2014 here\u2019s the on-device breakdown.');
+      }
+    })
+    .catch(function () { coachFallback(ex, 'Couldn\u2019t reach the AI coach \u2014 here\u2019s the on-device breakdown.'); });
 }
 
 /* ===== Navigation ===== */

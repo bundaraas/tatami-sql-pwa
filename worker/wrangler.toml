@@ -1,0 +1,19 @@
+name = "tatami-sql-reveal"
+main = "src/worker.js"
+compatibility_date = "2026-06-01"
+
+# CORS origin for the browser. "*" works for personal use; for a locked-down
+# deploy set this to your GitHub Pages origin, e.g.
+#   ALLOWED_ORIGIN = "https://bundaraas.github.io"
+[vars]
+ALLOWED_ORIGIN = "*"
+
+# Per-IP daily reveal counter. Create the namespace once with:
+#   wrangler kv namespace create RATE_LIMIT
+# then paste the printed id below (replace REPLACE_WITH_KV_NAMESPACE_ID).
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "e47e787379c244b3ae638dcdc6265733"
+
+# The Anthropic API key is NOT stored here — it is a secret:
+#   wrangler secret put ANTHROPIC_API_KEY
