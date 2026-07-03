@@ -1595,7 +1595,177 @@
 
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
 
-  const API = { makeRng: makeRng, genExercise: genExercise, genLadder: genLadder, describeSQL: describeSQL, diagnose: diagnose, GEN: GEN };
+  /* ============================================================
+     classifyDiff — result-set diffing (Phase 3 hint engine).
+     Pure comparison of two result sets ({columns, rows}); NO SQL
+     text matching. Returns ordered category codes + detail so the
+     message layer can escalate wording by attempt number.
+     Categories: colcount, colnames, rows_high, rows_low, order,
+     null_num, values.
+     ============================================================ */
+  function diffValEq(a, b) {
+    if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-6;
+    if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
+    return a === b;
+  }
+  function diffRowEq(r1, r2) { if (r1.length !== r2.length) return false; for (let i = 0; i < r1.length; i++) if (!diffValEq(r1[i], r2[i])) return false; return true; }
+  function diffSeqEq(a, b) { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (!diffRowEq(a[i], b[i])) return false; return true; }
+  function diffSameMultiset(a, b) {
+    if (a.length !== b.length) return false;
+    const used = new Array(b.length).fill(false);
+    for (const ra of a) { let f = -1; for (let j = 0; j < b.length; j++) { if (!used[j] && diffRowEq(ra, b[j])) { f = j; break; } } if (f < 0) return false; used[f] = true; }
+    return true;
+  }
+  function diffColNamesMatch(g, e) { if (g.length !== e.length) return false; for (let i = 0; i < g.length; i++) if (String(g[i]).toLowerCase() !== String(e[i]).toLowerCase()) return false; return true; }
+  // first column that is all-numeric in expected but holds a NULL in got
+  function diffNullNumCol(got, expected) {
+    const n = expected.columns.length;
+    for (let c = 0; c < n; c++) {
+      if (!expected.rows.length) continue;
+      let allNum = true;
+      for (const r of expected.rows) { if (typeof r[c] !== 'number') { allNum = false; break; } }
+      if (!allNum) continue;
+      for (const r of got.rows) { if (r[c] === null || r[c] === undefined) return c; }
+    }
+    return -1;
+  }
+  const AGG_RE = /\b(COUNT|SUM|AVG|MIN|MAX)\s*\(/i;
+
+  function classifyDiff(got, expected, ex) {
+    const cats = [], detail = {};
+    if (!got || !expected) return { categories: cats, detail: detail };
+    const gCols = got.columns || [], eCols = expected.columns || [];
+    // 1) columns
+    if (gCols.length !== eCols.length) { cats.push('colcount'); detail.gotCols = gCols.length; detail.expCols = eCols.length; }
+    else if (!diffColNamesMatch(gCols, eCols)) { cats.push('colnames'); detail.expColNames = eCols.slice(); }
+    // 2/3) row count
+    const gr = got.rows.length, er = expected.rows.length;
+    detail.gotRows = gr; detail.expRows = er;
+    if (gr > er) cats.push('rows_high');
+    else if (gr < er) cats.push('rows_low');
+    // 4/5) value-level checks only when shape matches and there are rows
+    if (gCols.length === eCols.length && gr === er && gr > 0) {
+      const sameSet = diffSameMultiset(got.rows, expected.rows);
+      if (ex && ex.ordered && sameSet && !diffSeqEq(got.rows, expected.rows)) {
+        cats.push('order');
+      } else if (!sameSet) {
+        const nc = diffNullNumCol(got, expected);
+        if (nc >= 0) { cats.push('null_num'); detail.nullCol = expected.columns[nc]; }
+        else { cats.push('values'); if (ex && AGG_RE.test(ex.sol || '')) detail.aggregate = true; }
+      }
+    }
+    return { categories: cats, detail: detail };
+  }
+
+  /* ============================================================
+     hintForAttempt — escalating wording for a classifyDiff result.
+     Tier 1: gentle nudge · Tier 2: sharper · Tier 3: names the
+     likely clause (reads ex.sol clause shape for WORDING ONLY, via
+     sliceClauses — never echoes predicate values) · Tier 4+:
+     surface all raw categories (ceiling — never the answer).
+     Returns null when nothing was detected (caller falls back).
+     ============================================================ */
+  const CAT_LABEL = {
+    colcount: 'column count differs from expected',
+    colnames: 'a column is named or aliased differently',
+    rows_high: 'more rows than expected (missing filter, or a join fanning out)',
+    rows_low: 'fewer rows than expected (over-strict filter, or wrong join type)',
+    order: 'right rows, wrong order',
+    null_num: 'NULL where a number is expected (empty-group aggregate)',
+    values: 'right shape, but some values are wrong'
+  };
+  // tier-3 clause naming — names the clause, never reveals its contents
+  function clauseHigh(ex) {
+    const c = sliceClauses(ex.sol || '');
+    if (c.joins && c.joins.length) return 'Check your <span class="sql-kw">JOIN … ON</span> key — an incomplete join condition multiplies rows.';
+    if (c.where) return 'You likely need a <span class="sql-kw">WHERE</span> filter to cut the extra rows.';
+    if (c.group) return 'You likely need <span class="sql-kw">GROUP BY</span> so each bucket collapses to one row.';
+    return 'Add a filter or grouping to keep only the rows the task asks for.';
+  }
+  function clauseLow(ex) {
+    if (/LEFT\s+JOIN/i.test(ex.sol || '')) return 'Look at whether you need <span class="sql-kw">INNER JOIN</span> or <span class="sql-kw">LEFT JOIN</span> here — a LEFT JOIN keeps unmatched rows as <span class="nul">NULL</span>.';
+    if (sliceClauses(ex.sol || '').where) return 'Your <span class="sql-kw">WHERE</span> filter is too strict — loosen the condition.';
+    return 'A join or filter is dropping rows that should be kept.';
+  }
+  const HINTS = {
+    colcount: {
+      1: function () { return 'Your result has a different number of columns than expected — look at your <span class="sql-kw">SELECT</span> list.'; },
+      2: function (d) { return 'You returned <b>' + d.gotCols + '</b> column' + (d.gotCols === 1 ? '' : 's') + '; the answer has <b>' + d.expCols + '</b>. Add or drop a column in <span class="sql-kw">SELECT</span>.'; },
+      3: function (d) { return 'Adjust the <span class="sql-kw">SELECT</span> list to name exactly the ' + d.expCols + ' column' + (d.expCols === 1 ? '' : 's') + ' the task asks for.'; }
+    },
+    colnames: {
+      1: function () { return 'The right number of columns, but at least one is labelled differently than expected — check your column names.'; },
+      2: function () { return 'A column name doesn’t match — you may need an <span class="sql-kw">AS</span> alias, or you selected the wrong column.'; },
+      3: function (d) { return 'Use <span class="sql-kw">AS</span> so your columns read: <code>' + d.expColNames.join(', ') + '</code>.'; }
+    },
+    rows_high: {
+      1: function () { return 'Your result has <b>more rows</b> than expected — something isn’t being filtered, or a join is multiplying rows.'; },
+      2: function (d) { return 'You got <b>' + d.gotRows + '</b> rows vs <b>' + d.expRows + '</b>. That usually means a missing <span class="sql-kw">WHERE</span> filter, or a join fanning out duplicate rows.'; },
+      3: function (d, ex) { return clauseHigh(ex); }
+    },
+    rows_low: {
+      1: function () { return 'Your result has <b>fewer rows</b> than expected — your filter may be too strict, or a join is dropping rows.'; },
+      2: function (d) { return 'You got <b>' + d.gotRows + '</b> rows vs <b>' + d.expRows + '</b>. A too-narrow <span class="sql-kw">WHERE</span>, or an <span class="sql-kw">INNER JOIN</span> where unmatched rows should survive, often causes this.'; },
+      3: function (d, ex) { return clauseLow(ex); }
+    },
+    order: {
+      1: function () { return 'Right rows, but they come back in a <b>different order</b> than expected.'; },
+      2: function () { return 'The rows are correct but out of sequence — check your <span class="sql-kw">ORDER BY</span> column and direction.'; },
+      3: function () { return 'Check your <span class="sql-kw">ORDER BY</span> — the sort column or the ASC/DESC direction is off.'; }
+    },
+    null_num: {
+      1: function () { return 'A column that should hold a number is coming back <span class="nul">NULL</span> for some rows.'; },
+      2: function (d) { return 'The <code>' + d.nullCol + '</code> column shows <span class="nul">NULL</span> where a number is expected — that’s aggregate-on-empty-group behaviour.'; },
+      3: function () { return 'Pick an aggregate that reads as a number on empty groups — <span class="sql-fn">COUNT</span> returns 0 where <span class="sql-fn">SUM</span>/<span class="sql-fn">MAX</span> return <span class="nul">NULL</span>.'; }
+    },
+    values: {
+      1: function (d) { return d.aggregate ? 'Right shape, but the numbers are off — you may be using the <b>wrong aggregate function</b>.' : 'Right shape, but some <b>values differ</b> from the expected answer.'; },
+      2: function (d) { return d.aggregate ? 'Row and column counts match but the computed values don’t — double-check whether you want <span class="sql-fn">COUNT</span>, <span class="sql-fn">SUM</span>, <span class="sql-fn">AVG</span>, <span class="sql-fn">MIN</span> or <span class="sql-fn">MAX</span>.' : 'The shape matches but the values don’t — re-check your conditions and any computed columns.'; },
+      3: function (d) { return d.aggregate ? 'Look at the aggregate in your <span class="sql-kw">SELECT</span> — <span class="sql-fn">COUNT</span>/<span class="sql-fn">SUM</span>/<span class="sql-fn">AVG</span>/<span class="sql-fn">MIN</span>/<span class="sql-fn">MAX</span> each compute something different.' : 'Re-check your <span class="sql-kw">WHERE</span> conditions — a comparison or threshold is off.'; }
+    }
+  };
+  function hintForAttempt(diff, attemptNum, ex) {
+    const cats = (diff && diff.categories) || [];
+    if (!cats.length) return null;
+    const d = (diff && diff.detail) || {};
+    const n = attemptNum || 1;
+    if (n >= 4) {
+      const labels = cats.map(function (c) { return CAT_LABEL[c]; }).filter(Boolean);
+      if (!labels.length) return null;
+      return '<b>Diagnostics.</b> ' + labels.join(' · ') + '. Tap “Show &amp; explain” when you want the full walkthrough.';
+    }
+    const tier = Math.min(n, 3);
+    const table = HINTS[cats[0]];
+    if (!table) return null;
+    return (table[tier] || table[1])(d, ex);
+  }
+
+  /* in-browser/node sanity check: SQLGen.selftest() -> {passed,total,cases} */
+  function selftest() {
+    const R = function (columns, rows) { return { columns: columns, rows: rows }; };
+    const cases = [];
+    const chk = function (name, ok) { cases.push({ name: name, ok: !!ok }); };
+    chk('colcount', classifyDiff(R(['a'], [[1]]), R(['a', 'b'], [[1, 2]]), { sol: 'SELECT a, b FROM t' }).categories.indexOf('colcount') >= 0);
+    chk('colnames', classifyDiff(R(['x'], [[1]]), R(['a'], [[1]]), { sol: 'SELECT a FROM t' }).categories.indexOf('colnames') >= 0);
+    chk('rows_high', classifyDiff(R(['a'], [[1], [2], [3]]), R(['a'], [[1]]), { sol: "SELECT a FROM t WHERE a = 1" }).categories.indexOf('rows_high') >= 0);
+    chk('rows_low', classifyDiff(R(['a'], [[1]]), R(['a'], [[1], [2]]), { sol: 'SELECT a FROM t' }).categories.indexOf('rows_low') >= 0);
+    chk('order', classifyDiff(R(['a'], [[2], [1]]), R(['a'], [[1], [2]]), { sol: 'SELECT a FROM t ORDER BY a', ordered: true }).categories.indexOf('order') >= 0);
+    const nn = classifyDiff(R(['n'], [[null]]), R(['n'], [[5]]), { sol: 'SELECT SUM(x) FROM t' });
+    chk('null_num', nn.categories.indexOf('null_num') >= 0);
+    const vv = classifyDiff(R(['n'], [[3]]), R(['n'], [[5]]), { sol: 'SELECT SUM(x) FROM t' });
+    chk('values+agg', vv.categories.indexOf('values') >= 0 && vv.detail.aggregate === true);
+    const dLow = classifyDiff(R(['a'], [[1]]), R(['a'], [[1], [2]]), { sol: 'SELECT a FROM t LEFT JOIN u ON t.a = u.a' });
+    const exLow = { sol: 'SELECT a FROM t LEFT JOIN u ON t.a = u.a' };
+    const h1 = hintForAttempt(dLow, 1, exLow), h3 = hintForAttempt(dLow, 3, exLow), h4 = hintForAttempt(dLow, 4, exLow);
+    chk('escalates', h1 && h3 && h1 !== h3);
+    chk('tier3_names_join', /LEFT JOIN/.test(h3));
+    chk('tier4_hides_answer', h4 && !/SELECT/i.test(h4));
+    chk('empty->null', hintForAttempt({ categories: [], detail: {} }, 1, {}) === null);
+    const passed = cases.filter(function (c) { return c.ok; }).length;
+    return { passed: passed, total: cases.length, cases: cases };
+  }
+
+  const API = { makeRng: makeRng, genExercise: genExercise, genLadder: genLadder, describeSQL: describeSQL, diagnose: diagnose, classifyDiff: classifyDiff, hintForAttempt: hintForAttempt, selftest: selftest, GEN: GEN };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   global.SQLGen = API;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1924,7 +2094,22 @@ function runQuery() {
     if (!correct) { state.attempts++; logAttempt(false, sql); showResult(got, 'Close \u2014 the rows are right, but one column needs the label <b>' + ex.requireColumns[0] + '</b>. Use <code>AS ' + ex.requireColumns[0] + '</code>.', 'warn'); maybeOfferExplain(); return; }
   }
   if (correct) { logAttempt(true, sql); onSolved(got); }
-  else { state.attempts++; logAttempt(false, sql); showResult(got, '<b>Not quite.</b> ' + quickWhy(got, expected, ex), 'warn'); maybeOfferExplain(); shake(); }
+  else {
+    state.attempts++; logAttempt(false, sql);
+    showResult(got, '<b>Not quite.</b> ' + tieredHint(got, expected, ex, state.attempts), 'warn');
+    if (typeof highlightSQLCode === 'function') highlightSQLCode($('#feedback'));
+    maybeOfferExplain(); shake();
+  }
+}
+/* Phase 3: escalating, result-set-diff hint. Falls back to quickWhy when the
+   diff engine detects nothing (or the expected answer failed to run). */
+function tieredHint(got, expected, ex, attemptNum) {
+  if (!expected) return quickWhy(got, expected, ex);
+  try {
+    const diff = SQLGen.classifyDiff(got, expected, ex);
+    const h = SQLGen.hintForAttempt(diff, attemptNum, ex);
+    return h || quickWhy(got, expected, ex);
+  } catch (e) { return quickWhy(got, expected, ex); }
 }
 function quickWhy(got, expected, ex) {
   if (!expected) return 'Compare your result with the expected answer.';
@@ -1971,6 +2156,7 @@ function showExplain() {
   state.revealed = true;
   $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; $('#editor').focus(); };
   p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
 }
 
 /* ===== Navigation ===== */
