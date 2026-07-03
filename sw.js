@@ -3,11 +3,15 @@
    Bump CACHE_VERSION whenever the shell assets change to force an update. */
 'use strict';
 
-const CACHE_VERSION = 'tatami-sql-v5';
+const CACHE_VERSION = 'tatami-sql-v6';
 const SHELL = [
   './',
   './index.html',
   './manifest.json',
+  // sql.js SQLite engine (pinned) — precached so the app runs offline after
+  // the first visit; cdnjs serves CORS headers so addAll can cache these.
+  'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.13.0/sql-wasm.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.13.0/sql-wasm.wasm',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
   './icons/icon-192.png',

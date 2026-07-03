@@ -27,6 +27,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+<!-- SQL engine: sql.js (SQLite compiled to WASM) — pinned version, precached by the service worker for offline use -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.13.0/sql-wasm.js"></script>
 <style>
   :root{
     --ink:#11151b; --panel:#171c24; --panel2:#1b212b; --line:#2a323d; --line2:#39414d;
@@ -673,643 +676,99 @@
 
 <script>
 /* ============================================================
-   Mini SQL engine — SELECT subset, single & two-table queries.
-   Supports: SELECT (cols, *, AS, DISTINCT, aggregates),
-   FROM, INNER/LEFT JOIN ... ON, WHERE, GROUP BY, HAVING,
-   ORDER BY (multi, ASC/DESC), LIMIT.
-   WHERE/HAVING operators: = != <> < > <= >=, AND OR NOT,
-   LIKE, IN (...), BETWEEN x AND y, IS NULL / IS NOT NULL.
-   Results compared by VALUE, so any valid query that yields the
+   SQL engine — real SQLite via sql.js (WASM).
+   Replaces the old hand-rolled MiniSQL parser so exercises can
+   use the full SQL surface: subqueries, UNION/INTERSECT/EXCEPT,
+   CTEs (WITH, incl. recursive), window functions (OVER/PARTITION
+   BY/RANK/ROW_NUMBER/LAG/LEAD), CASE, EXPLAIN QUERY PLAN, ...
+
+   API (drop-in for the old MiniSQL.run call shape):
+     SQLEngine.init(data)  — build the dojo database from the JS
+                             dataset; called once after DB is defined.
+     SQLEngine.ready       — promise; resolves when the WASM engine
+                             and the seeded database are usable.
+     SQLEngine.run(sql)    — execute against a PRISTINE copy of the
+                             dojo DB and return { columns, rows,
+                             objects }, exactly the shape the grader,
+                             hint engine and sandbox already consume.
+
+   Every run() opens a fresh copy of the seeded database, so a stray
+   INSERT / UPDATE / DROP (e.g. typed in the Sandbox) can never
+   corrupt the dojo for the next query — each run starts clean.
+   Results are compared by VALUE, so any valid query that yields the
    right rows passes — not string matching.
    ============================================================ */
 
 (function (global) {
   'use strict';
 
-  // ---------- Tokenizer ----------
-  const KEYWORDS = new Set([
-    'SELECT','FROM','WHERE','GROUP','BY','HAVING','ORDER','LIMIT','AS',
-    'AND','OR','NOT','LIKE','IN','BETWEEN','IS','NULL','ASC','DESC',
-    'DISTINCT','JOIN','INNER','LEFT','ON','OFFSET'
-  ]);
-  const FUNCS = new Set(['COUNT','SUM','AVG','MIN','MAX']);
+  var SQL = null;       // the sql.js module (once the WASM has loaded)
+  var pristine = null;  // Uint8Array snapshot of the freshly seeded dojo DB
 
-  function tokenize(sql) {
-    const toks = [];
-    let i = 0;
-    const n = sql.length;
-    while (i < n) {
-      const c = sql[i];
-      if (/\s/.test(c)) { i++; continue; }
-      // string literal
-      if (c === "'" || c === '"') {
-        const quote = c; let j = i + 1; let val = '';
-        while (j < n) {
-          if (sql[j] === quote) {
-            if (sql[j + 1] === quote) { val += quote; j += 2; continue; }
-            break;
-          }
-          val += sql[j]; j++;
-        }
-        if (j >= n) throw new SQLError("Unclosed string starting with " + quote);
-        toks.push({ t: 'STR', v: val }); i = j + 1; continue;
-      }
-      // number
-      if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(sql[i + 1] || ''))) {
-        let j = i; let num = '';
-        while (j < n && /[0-9.]/.test(sql[j])) { num += sql[j]; j++; }
-        toks.push({ t: 'NUM', v: parseFloat(num) }); i = j; continue;
-      }
-      // operators (multi-char first)
-      const two = sql.substr(i, 2);
-      if (two === '<=' || two === '>=' || two === '!=' || two === '<>') {
-        toks.push({ t: 'OP', v: two === '<>' ? '!=' : two }); i += 2; continue;
-      }
-      if (c === '=' || c === '<' || c === '>') { toks.push({ t: 'OP', v: c }); i++; continue; }
-      if (c === ',') { toks.push({ t: 'COMMA' }); i++; continue; }
-      if (c === '(') { toks.push({ t: 'LP' }); i++; continue; }
-      if (c === ')') { toks.push({ t: 'RP' }); i++; continue; }
-      if (c === '*') { toks.push({ t: 'STAR' }); i++; continue; }
-      if (c === '.') { toks.push({ t: 'DOT' }); i++; continue; }
-      if (c === ';') { i++; continue; }
-      // identifier / keyword
-      if (/[A-Za-z_]/.test(c)) {
-        let j = i; let id = '';
-        while (j < n && /[A-Za-z0-9_]/.test(sql[j])) { id += sql[j]; j++; }
-        const up = id.toUpperCase();
-        if (KEYWORDS.has(up)) toks.push({ t: 'KW', v: up });
-        else if (FUNCS.has(up)) toks.push({ t: 'FUNC', v: up });
-        else toks.push({ t: 'ID', v: id });
-        i = j; continue;
-      }
-      throw new SQLError("Unexpected character: '" + c + "'");
-    }
-    return toks;
+  var readyResolve, readyReject;
+  var ready = new Promise(function (res, rej) { readyResolve = res; readyReject = rej; });
+
+  function seed(db, data) {
+    db.run(
+      'CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT, belt TEXT, age INTEGER, monthly_fee INTEGER, joined_year INTEGER);' +
+      'CREATE TABLE classes (class_id INTEGER PRIMARY KEY, name TEXT, discipline TEXT, day TEXT, instructor TEXT);' +
+      'CREATE TABLE attendance (member_id INTEGER, class_id INTEGER, sessions INTEGER);'
+    );
+    data.members.forEach(function (m) {
+      db.run('INSERT INTO members VALUES (?,?,?,?,?,?)', [m.member_id, m.name, m.belt, m.age, m.monthly_fee, m.joined_year]);
+    });
+    data.classes.forEach(function (c) {
+      db.run('INSERT INTO classes VALUES (?,?,?,?,?)', [c.class_id, c.name, c.discipline, c.day, c.instructor]);
+    });
+    data.attendance.forEach(function (a) {
+      db.run('INSERT INTO attendance VALUES (?,?,?)', [a.member_id, a.class_id, a.sessions]);
+    });
   }
 
-  function SQLError(msg) { this.name = 'SQLError'; this.message = msg; }
-  SQLError.prototype = Object.create(Error.prototype);
-
-  // ---------- Clause split ----------
-  // Walk tokens, recording top-level clause boundaries.
-  function splitClauses(toks) {
-    if (!toks.length || !(toks[0].t === 'KW' && toks[0].v === 'SELECT'))
-      throw new SQLError("Queries must start with SELECT. (This trainer only runs SELECT queries.)");
-
-    const clauses = { select: [], from: [], where: [], groupby: [], having: [], orderby: [], limit: [] };
-    let cur = 'select';
-    let depth = 0;
-    for (let k = 1; k < toks.length; k++) {
-      const tk = toks[k];
-      if (tk.t === 'LP') depth++;
-      if (tk.t === 'RP') depth--;
-      if (depth === 0 && tk.t === 'KW') {
-        if (tk.v === 'FROM') { cur = 'from'; continue; }
-        if (tk.v === 'WHERE') { cur = 'where'; continue; }
-        if (tk.v === 'GROUP') { // expect BY
-          if (toks[k + 1] && toks[k + 1].v === 'BY') { k++; cur = 'groupby'; continue; }
-          throw new SQLError("Expected 'BY' after 'GROUP'.");
-        }
-        if (tk.v === 'HAVING') { cur = 'having'; continue; }
-        if (tk.v === 'ORDER') {
-          if (toks[k + 1] && toks[k + 1].v === 'BY') { k++; cur = 'orderby'; continue; }
-          throw new SQLError("Expected 'BY' after 'ORDER'.");
-        }
-        if (tk.v === 'LIMIT') { cur = 'limit'; continue; }
-      }
-      clauses[cur].push(tk);
+  // Build the engine + seeded snapshot. `data` is the in-memory dojo dataset
+  // (window.DB) — it stays the single source of truth for the tables.
+  function init(data) {
+    if (typeof initSqlJs !== 'function') {
+      readyReject(new Error('sql.js failed to load — check your connection and reload once; after that it works offline.'));
+      return ready;
     }
-    return clauses;
+    initSqlJs({
+      locateFile: function (f) { return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.13.0/' + f; }
+    }).then(function (mod) {
+      SQL = mod;
+      var db = new SQL.Database();
+      seed(db, data);
+      pristine = db.export();
+      db.close();
+      readyResolve();
+    }).catch(function (err) { readyReject(err); });
+    return ready;
   }
 
-  // ---------- SELECT list parse ----------
-  function parseSelectList(toks) {
-    let distinct = false;
-    let idx = 0;
-    if (toks[0] && toks[0].t === 'KW' && toks[0].v === 'DISTINCT') { distinct = true; idx = 1; }
-    const items = [];
-    let cur = [];
-    let depth = 0;
-    for (let k = idx; k < toks.length; k++) {
-      const tk = toks[k];
-      if (tk.t === 'LP') depth++;
-      if (tk.t === 'RP') depth--;
-      if (tk.t === 'COMMA' && depth === 0) { items.push(cur); cur = []; continue; }
-      cur.push(tk);
-    }
-    if (cur.length) items.push(cur);
-    const parsed = items.map(parseSelectItem);
-    return { distinct, items: parsed };
-  }
-
-  function parseSelectItem(toks) {
-    // detect alias (AS x  or  trailing identifier)
-    let alias = null;
-    let body = toks.slice();
-    // strip "AS name"
-    for (let k = 0; k < body.length - 1; k++) {
-      if (body[k].t === 'KW' && body[k].v === 'AS' && body[k + 1].t === 'ID') {
-        alias = body[k + 1].v; body = body.slice(0, k); break;
-      }
-    }
-    if (!alias && body.length >= 2) {
-      const last = body[body.length - 1]; const prev = body[body.length - 2];
-      // "col x" implicit alias only when prev is an ID/RP/STAR token end and last is ID
-      if (last.t === 'ID' && (prev.t === 'ID' || prev.t === 'RP')) {
-        alias = last.v; body = body.slice(0, body.length - 1);
-      }
-    }
-    // STAR
-    if (body.length === 1 && body[0].t === 'STAR') return { kind: 'star', alias };
-    // qualified star table.*
-    if (body.length === 3 && body[0].t === 'ID' && body[1].t === 'DOT' && body[2].t === 'STAR')
-      return { kind: 'star', table: body[0].v, alias };
-    // aggregate FUNC ( ... )
-    if (body[0] && body[0].t === 'FUNC') {
-      const fn = body[0].v;
-      if (!(body[1] && body[1].t === 'LP')) throw new SQLError(fn + " must be followed by '('.");
-      const inner = body.slice(2, body.length - 1);
-      let arg;
-      if (inner.length === 1 && inner[0].t === 'STAR') arg = { kind: 'star' };
-      else arg = { kind: 'col', ref: parseColRef(inner) };
-      const label = alias || (fn + '(' + (arg.kind === 'star' ? '*' : refName(arg.ref)) + ')');
-      return { kind: 'agg', fn, arg, alias: label };
-    }
-    // plain column
-    const ref = parseColRef(body);
-    return { kind: 'col', ref, alias: alias || refName(ref) };
-  }
-
-  function parseColRef(toks) {
-    if (toks.length === 1 && toks[0].t === 'ID') return { table: null, col: toks[0].v };
-    if (toks.length === 3 && toks[0].t === 'ID' && toks[1].t === 'DOT' && toks[2].t === 'ID')
-      return { table: toks[0].v, col: toks[2].v };
-    // allow literal in select? keep simple
-    if (toks.length === 1 && toks[0].t === 'STR') return { literal: toks[0].v };
-    if (toks.length === 1 && toks[0].t === 'NUM') return { literal: toks[0].v };
-    throw new SQLError("Could not read a column name near: " + dumpToks(toks));
-  }
-  function refName(ref) { return ref.table ? ref.table + '.' + ref.col : (ref.col || String(ref.literal)); }
-
-  // ---------- FROM / JOIN parse ----------
-  function parseFrom(toks) {
-    if (!toks.length) throw new SQLError("Missing FROM clause — every query needs a table to read from.");
-    // first table
-    let idx = 0;
-    const base = readTableRef(toks, idx);
-    idx = base.next;
-    const joins = [];
-    while (idx < toks.length) {
-      let type = 'INNER';
-      if (toks[idx] && toks[idx].t === 'KW' && (toks[idx].v === 'INNER' || toks[idx].v === 'LEFT')) {
-        type = toks[idx].v; idx++;
-      }
-      if (!(toks[idx] && toks[idx].t === 'KW' && toks[idx].v === 'JOIN'))
-        throw new SQLError("Expected JOIN in the FROM clause near: " + dumpToks(toks.slice(idx)));
-      idx++;
-      const jt = readTableRef(toks, idx); idx = jt.next;
-      if (!(toks[idx] && toks[idx].t === 'KW' && toks[idx].v === 'ON'))
-        throw new SQLError("A JOIN needs an ON condition (e.g. ON a.id = b.id).");
-      idx++;
-      // ON condition runs to end (no more top-level clauses here)
-      const condToks = toks.slice(idx);
-      const cond = new ExprParser(condToks).parseExpr();
-      idx = toks.length;
-      joins.push({ type, table: jt.name, alias: jt.alias, on: cond });
-    }
-    return { base: { name: base.name, alias: base.alias }, joins };
-  }
-  function readTableRef(toks, idx) {
-    if (!(toks[idx] && toks[idx].t === 'ID')) throw new SQLError("Expected a table name near: " + dumpToks(toks.slice(idx)));
-    const name = toks[idx].v; let next = idx + 1; let alias = null;
-    if (toks[next] && toks[next].t === 'KW' && toks[next].v === 'AS' && toks[next + 1] && toks[next + 1].t === 'ID') {
-      alias = toks[next + 1].v; next += 2;
-    } else if (toks[next] && toks[next].t === 'ID') { alias = toks[next].v; next += 1; }
-    return { name, alias, next };
-  }
-
-  // ---------- Expression parser (WHERE / HAVING / ON) ----------
-  function ExprParser(toks) { this.toks = toks; this.p = 0; }
-  ExprParser.prototype.peek = function () { return this.toks[this.p]; };
-  ExprParser.prototype.next = function () { return this.toks[this.p++]; };
-  ExprParser.prototype.eof = function () { return this.p >= this.toks.length; };
-  ExprParser.prototype.parseExpr = function () {
-    const e = this.parseOr();
-    if (!this.eof()) throw new SQLError("Could not understand the condition near: " + dumpToks(this.toks.slice(this.p)));
-    return e;
-  };
-  ExprParser.prototype.parseOr = function () {
-    let left = this.parseAnd();
-    while (this.peek() && this.peek().t === 'KW' && this.peek().v === 'OR') {
-      this.next(); const right = this.parseAnd(); left = { type: 'or', left, right };
-    }
-    return left;
-  };
-  ExprParser.prototype.parseAnd = function () {
-    let left = this.parseNot();
-    while (this.peek() && this.peek().t === 'KW' && this.peek().v === 'AND') {
-      this.next(); const right = this.parseNot(); left = { type: 'and', left, right };
-    }
-    return left;
-  };
-  ExprParser.prototype.parseNot = function () {
-    if (this.peek() && this.peek().t === 'KW' && this.peek().v === 'NOT') {
-      this.next(); return { type: 'not', expr: this.parseNot() };
-    }
-    return this.parseCompare();
-  };
-  ExprParser.prototype.parseCompare = function () {
-    if (this.peek() && this.peek().t === 'LP') {
-      // could be grouped boolean expr
-      const save = this.p;
-      this.next();
+  // Execute one statement against a fresh copy of the dojo DB.
+  // Uses prepare/step (not exec) so column names survive zero-row results.
+  // Second arg (the legacy MiniSQL `db` object) is accepted and ignored.
+  function run(sql) {
+    if (!pristine) throw new Error('The SQL engine is still loading — give it a second and try again.');
+    var db = new SQL.Database(pristine);
+    try {
+      var stmt = db.prepare(sql);
       try {
-        const inner = this.parseOr();
-        if (this.peek() && this.peek().t === 'RP') { this.next(); return inner; }
-      } catch (e) { /* fallthrough */ }
-      this.p = save;
-    }
-    const left = this.parseValue();
-    const tk = this.peek();
-    if (!tk) return left;
-    if (tk.t === 'OP') { this.next(); const right = this.parseValue(); return { type: 'cmp', op: tk.v, left, right }; }
-    if (tk.t === 'KW' && tk.v === 'LIKE') { this.next(); const right = this.parseValue(); return { type: 'like', left, right }; }
-    if (tk.t === 'KW' && tk.v === 'IN') {
-      this.next();
-      if (!(this.peek() && this.peek().t === 'LP')) throw new SQLError("IN must be followed by a list in parentheses, e.g. IN ('a','b').");
-      this.next(); const list = [];
-      while (this.peek() && this.peek().t !== 'RP') {
-        list.push(this.parseValue());
-        if (this.peek() && this.peek().t === 'COMMA') this.next();
-      }
-      if (!(this.peek() && this.peek().t === 'RP')) throw new SQLError("IN list is missing a closing ')'.");
-      this.next();
-      return { type: 'in', left, list };
-    }
-    if (tk.t === 'KW' && tk.v === 'BETWEEN') {
-      this.next(); const lo = this.parseValue();
-      if (!(this.peek() && this.peek().t === 'KW' && this.peek().v === 'AND')) throw new SQLError("BETWEEN needs AND, e.g. BETWEEN 1 AND 10.");
-      this.next(); const hi = this.parseValue();
-      return { type: 'between', left, lo, hi };
-    }
-    if (tk.t === 'KW' && tk.v === 'IS') {
-      this.next(); let neg = false;
-      if (this.peek() && this.peek().t === 'KW' && this.peek().v === 'NOT') { neg = true; this.next(); }
-      if (!(this.peek() && this.peek().t === 'KW' && this.peek().v === 'NULL')) throw new SQLError("Expected NULL after IS.");
-      this.next();
-      return { type: 'isnull', neg, left };
-    }
-    return left; // bare value (truthy) — unusual but allowed
-  };
-  ExprParser.prototype.parseValue = function () {
-    const tk = this.peek();
-    if (!tk) throw new SQLError("Unexpected end of condition.");
-    if (tk.t === 'NUM') { this.next(); return { type: 'lit', v: tk.v }; }
-    if (tk.t === 'STR') { this.next(); return { type: 'lit', v: tk.v }; }
-    if (tk.t === 'KW' && tk.v === 'NULL') { this.next(); return { type: 'lit', v: null }; }
-    if (tk.t === 'FUNC') {
-      // aggregate in HAVING
-      const fn = tk.v; this.next();
-      if (!(this.peek() && this.peek().t === 'LP')) throw new SQLError(fn + " needs '('.");
-      this.next();
-      let arg;
-      if (this.peek() && this.peek().t === 'STAR') { this.next(); arg = { kind: 'star' }; }
-      else { arg = { kind: 'col', ref: this.readColRef() }; }
-      if (!(this.peek() && this.peek().t === 'RP')) throw new SQLError(fn + " is missing ')'.");
-      this.next();
-      return { type: 'agg', fn, arg };
-    }
-    if (tk.t === 'ID') { return { type: 'col', ref: this.readColRef() }; }
-    throw new SQLError("Expected a value or column near: " + dumpToks(this.toks.slice(this.p)));
-  };
-  ExprParser.prototype.readColRef = function () {
-    const a = this.next();
-    if (this.peek() && this.peek().t === 'DOT') {
-      this.next(); const b = this.next();
-      if (!b || b.t !== 'ID') throw new SQLError("Expected column name after '.'.");
-      return { table: a.v, col: b.v };
-    }
-    return { table: null, col: a.v };
-  };
-
-  // ---------- Helpers ----------
-  function dumpToks(toks) {
-    return toks.map(function (t) {
-      if (t.t === 'STR') return "'" + t.v + "'";
-      if (t.t === 'NUM') return String(t.v);
-      if (t.t === 'STAR') return '*';
-      if (t.t === 'COMMA') return ',';
-      if (t.t === 'LP') return '(';
-      if (t.t === 'RP') return ')';
-      if (t.t === 'DOT') return '.';
-      if (t.t === 'OP') return t.v;
-      return t.v;
-    }).join(' ') || '(nothing)';
+        var columns = stmt.getColumnNames();
+        var rows = [];
+        while (stmt.step()) rows.push(stmt.get());
+        var objects = rows.map(function (r) {
+          var o = {}; columns.forEach(function (c, i) { o[c] = r[i]; }); return o;
+        });
+        return { columns: columns, rows: rows, objects: objects };
+      } finally { stmt.free(); }
+    } finally { db.close(); }
   }
 
-  function lc(s) { return typeof s === 'string' ? s.toLowerCase() : s; }
-  function likeToRegex(pattern) {
-    let re = '^';
-    for (const ch of String(pattern)) {
-      if (ch === '%') re += '[\\s\\S]*';
-      else if (ch === '_') re += '[\\s\\S]';
-      else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    }
-    re += '$';
-    return new RegExp(re, 'i');
-  }
-
-  // ---------- Evaluator ----------
-  function resolveCol(row, ref, tableInfo) {
-    // row is a flat object possibly with "table.col" keys and "col" keys
-    if (ref.table) {
-      const key = ref.table + '.' + ref.col;
-      if (key in row) return row[key];
-      // alias resolution handled at row-build time; if not found:
-      throw new SQLError("Unknown column: " + ref.table + '.' + ref.col);
-    }
-    if (ref.col in row) return row[ref.col];
-    // try unique match among qualified keys
-    const matches = Object.keys(row).filter(function (k) { return k.endsWith('.' + ref.col); });
-    if (matches.length === 1) return row[matches[0]];
-    if (matches.length > 1) throw new SQLError("Column '" + ref.col + "' is ambiguous — prefix it with the table name (e.g. members." + ref.col + ").");
-    throw new SQLError("Unknown column: '" + ref.col + "'. Check spelling and that it exists in the table(s) you selected.");
-  }
-
-  function evalExpr(node, row, aggCtx) {
-    switch (node.type) {
-      case 'lit': return node.v;
-      case 'col': return resolveCol(row, node.ref);
-      case 'agg': return aggCtx ? aggCtx(node) : (function () { throw new SQLError("Aggregate used where it isn't allowed."); })();
-      case 'and': return truthy(evalExpr(node.left, row, aggCtx)) && truthy(evalExpr(node.right, row, aggCtx));
-      case 'or': return truthy(evalExpr(node.left, row, aggCtx)) || truthy(evalExpr(node.right, row, aggCtx));
-      case 'not': return !truthy(evalExpr(node.expr, row, aggCtx));
-      case 'cmp': {
-        const a = evalExpr(node.left, row, aggCtx), b = evalExpr(node.right, row, aggCtx);
-        if (a === null || b === null) return false;
-        switch (node.op) {
-          case '=': return cmpEq(a, b);
-          case '!=': return !cmpEq(a, b);
-          case '<': return a < b; case '>': return a > b;
-          case '<=': return a <= b; case '>=': return a >= b;
-        }
-        return false;
-      }
-      case 'like': {
-        const a = evalExpr(node.left, row, aggCtx), b = evalExpr(node.right, row, aggCtx);
-        if (a === null || b === null) return false;
-        return likeToRegex(b).test(String(a));
-      }
-      case 'in': {
-        const a = evalExpr(node.left, row, aggCtx);
-        return node.list.some(function (v) { return cmpEq(a, evalExpr(v, row, aggCtx)); });
-      }
-      case 'between': {
-        const a = evalExpr(node.left, row, aggCtx);
-        const lo = evalExpr(node.lo, row, aggCtx), hi = evalExpr(node.hi, row, aggCtx);
-        if (a === null) return false;
-        return a >= lo && a <= hi;
-      }
-      case 'isnull': {
-        const a = evalExpr(node.left, row, aggCtx);
-        return node.neg ? a !== null : a === null;
-      }
-    }
-    throw new SQLError("Internal: cannot evaluate node " + node.type);
-  }
-  function truthy(v) { return v === true; }
-  function cmpEq(a, b) {
-    if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
-    return a === b;
-  }
-
-  // ---------- Main run ----------
-  function run(sql, db) {
-    const toks = tokenize(sql);
-    const clauses = splitClauses(toks);
-
-    const sel = parseSelectList(clauses.select);
-    const from = parseFrom(clauses.from);
-
-    // Build base rows with qualified + bare keys
-    const baseAlias = from.base.alias || from.base.name;
-    if (!db[from.base.name]) throw new SQLError("There is no table called '" + from.base.name + "'. Available tables: " + Object.keys(db).join(', ') + ".");
-    let rows = db[from.base.name].map(function (r) { return prefixRow(r, baseAlias); });
-
-    // JOINs
-    for (const j of from.joins) {
-      if (!db[j.table]) throw new SQLError("There is no table called '" + j.table + "'.");
-      const jAlias = j.alias || j.table;
-      const right = db[j.table].map(function (r) { return prefixRow(r, jAlias); });
-      const out = [];
-      for (const lrow of rows) {
-        let matched = false;
-        for (const rrow of right) {
-          const merged = Object.assign({}, lrow, rrow);
-          if (truthy(evalExpr(j.on, merged))) { out.push(merged); matched = true; }
-        }
-        if (!matched && j.type === 'LEFT') {
-          const nulls = {};
-          for (const k of Object.keys(right[0] || {})) nulls[k] = null;
-          out.push(Object.assign({}, lrow, nulls));
-        }
-      }
-      rows = out;
-    }
-
-    // WHERE
-    if (clauses.where.length) {
-      const cond = new ExprParser(clauses.where).parseExpr();
-      rows = rows.filter(function (r) { return truthy(evalExpr(cond, r)); });
-    }
-
-    const hasAgg = sel.items.some(function (it) { return it.kind === 'agg'; });
-    const hasGroup = clauses.groupby.length > 0;
-
-    let resultRows;
-    let columns;
-    let simpleSource = null;
-
-    if (hasGroup || hasAgg) {
-      // group key refs
-      const groupRefs = hasGroup ? parseGroupBy(clauses.groupby) : [];
-      const groups = new Map();
-      const order = [];
-      for (const r of rows) {
-        const key = groupRefs.map(function (g) { return JSON.stringify(resolveCol(r, g)); }).join('||');
-        if (!groups.has(key)) { groups.set(key, []); order.push(key); }
-        groups.get(key).push(r);
-      }
-      if (!hasGroup) { // single implicit group
-        order.length = 0; order.push('ALL'); groups.clear(); groups.set('ALL', rows);
-      }
-      columns = sel.items.map(function (it) { return it.alias; });
-      resultRows = [];
-      for (const key of order) {
-        const bucket = groups.get(key);
-        const sample = bucket[0] || {};
-        const aggCtx = makeAggCtx(bucket);
-        const obj = {};
-        for (const it of sel.items) {
-          if (it.kind === 'agg') obj[it.alias] = computeAgg(it.fn, it.arg, bucket);
-          else if (it.kind === 'star') throw new SQLError("You can't SELECT * together with GROUP BY/aggregates — list the grouped columns instead.");
-          else obj[it.alias] = resolveCol(sample, it.ref);
-        }
-        // HAVING
-        if (clauses.having.length) {
-          const hv = new ExprParser(clauses.having).parseExpr();
-          if (!truthy(evalExpr(hv, sample, function (n) { return computeAgg(n.fn, n.arg, bucket); }))) continue;
-        }
-        resultRows.push(obj);
-      }
-    } else {
-      // simple projection
-      columns = [];
-      const expanded = [];
-      for (const it of sel.items) {
-        if (it.kind === 'star') {
-          // expand from a sample row; use qualified (alias.col) keys as canonical set
-          const sample = rows[0] || buildEmptySample(db, from);
-          let keys = Object.keys(sample).filter(function (k) { return k.indexOf('.') >= 0; });
-          if (it.table) keys = keys.filter(function (k) { return k.indexOf(it.table + '.') === 0; });
-          // produce clean column names (strip single-table prefix when unambiguous)
-          for (const k of keys) {
-            const clean = stripPrefixIfUnambiguous(k, keys);
-            expanded.push({ out: clean, key: k });
-            columns.push(clean);
-          }
-        } else if (it.kind === 'col') {
-          expanded.push({ out: it.alias, ref: it.ref });
-          columns.push(it.alias);
-        }
-      }
-      resultRows = rows.map(function (r) {
-        const obj = {};
-        for (const e of expanded) {
-          if (e.key !== undefined) obj[e.out] = r[e.key];
-          else obj[e.out] = resolveCol(r, e.ref);
-        }
-        return obj;
-      });
-      simpleSource = rows;
-      if (sel.distinct) {
-        const seen = new Set(); const dedup = [];
-        for (const r of resultRows) { const k = JSON.stringify(columns.map(function (c) { return r[c]; })); if (!seen.has(k)) { seen.add(k); dedup.push(r); } }
-        resultRows = dedup;
-        simpleSource = null; // alignment broken after dedupe; order by selected columns only
-      }
-    }
-
-    // ORDER BY
-    if (clauses.orderby.length) {
-      const terms = parseOrderBy(clauses.orderby, columns);
-      const getVal = function (obj, source, term) {
-        if (term.aggName && term.aggName in obj) return obj[term.aggName];
-        if (term.full && term.full in obj) return obj[term.full];
-        if (term.name && term.name in obj) return obj[term.name];
-        if (term.index != null) { const c = columns[term.index - 1]; return obj[c]; }
-        if (source && term.ref) { try { return resolveCol(source, term.ref); } catch (e) { } }
-        return undefined;
-      };
-      const idx = resultRows.map(function (_, i) { return i; });
-      idx.sort(function (ia, ib) {
-        for (const term of terms) {
-          let av = getVal(resultRows[ia], simpleSource ? simpleSource[ia] : null, term);
-          let bv = getVal(resultRows[ib], simpleSource ? simpleSource[ib] : null, term);
-          if (av === null && bv === null) continue;
-          if (av === undefined && bv === undefined) continue;
-          if (av === null || av === undefined) return term.dir;
-          if (bv === null || bv === undefined) return -term.dir;
-          if (av < bv) return -1 * term.dir;
-          if (av > bv) return 1 * term.dir;
-        }
-        return 0;
-      });
-      resultRows = idx.map(function (i) { return resultRows[i]; });
-    }
-
-    // LIMIT
-    if (clauses.limit.length) {
-      const lt = clauses.limit[0];
-      if (!lt || lt.t !== 'NUM') throw new SQLError("LIMIT must be a number, e.g. LIMIT 5.");
-      resultRows = resultRows.slice(0, lt.v);
-    }
-
-    return { columns: columns, rows: resultRows.map(function (r) { return columns.map(function (c) { return r[c]; }); }), objects: resultRows };
-  }
-
-  function prefixRow(r, alias) {
-    const o = {};
-    for (const k of Object.keys(r)) { o[k] = r[k]; o[alias + '.' + k] = r[k]; }
-    return o;
-  }
-  function buildEmptySample(db, from) {
-    const o = {};
-    const t = db[from.base.name][0] || {};
-    const a = from.base.alias || from.base.name;
-    for (const k of Object.keys(t)) { o[k] = null; o[a + '.' + k] = null; }
-    return o;
-  }
-  function stripPrefixIfUnambiguous(key, keys) {
-    if (key.indexOf('.') < 0) return key;
-    const bare = key.split('.').slice(1).join('.');
-    // count how many qualified keys share this bare suffix
-    const qualified = keys.filter(function (k) { return k.indexOf('.') >= 0; });
-    const share = qualified.filter(function (k) { return k.split('.').slice(1).join('.') === bare; });
-    return share.length === 1 ? bare : key;
-  }
-  function parseGroupBy(toks) {
-    const refs = []; let cur = [];
-    for (const tk of toks) { if (tk.t === 'COMMA') { refs.push(parseColRef(cur)); cur = []; } else cur.push(tk); }
-    if (cur.length) refs.push(parseColRef(cur));
-    return refs;
-  }
-  function parseOrderBy(toks, columns) {
-    const terms = []; let cur = [];
-    const flush = function () {
-      if (!cur.length) return;
-      let dir = 1; let body = cur.slice();
-      const last = body[body.length - 1];
-      if (last.t === 'KW' && (last.v === 'ASC' || last.v === 'DESC')) { dir = last.v === 'DESC' ? -1 : 1; body = body.slice(0, -1); }
-      let term = { dir: dir };
-      if (body.length === 1 && body[0].t === 'ID') { term.ref = { table: null, col: body[0].v }; term.name = body[0].v; }
-      else if (body.length === 3 && body[1].t === 'DOT') { term.ref = { table: body[0].v, col: body[2].v }; term.name = body[2].v; term.full = body[0].v + '.' + body[2].v; }
-      else if (body.length === 1 && body[0].t === 'NUM') { term.index = body[0].v; }
-      else if (body[0] && body[0].t === 'FUNC') { term.aggName = reconstructAggName(body); }
-      else throw new SQLError("Could not read ORDER BY target near: " + dumpToks(body));
-      terms.push(term);
-      cur = [];
-    };
-    for (const tk of toks) { if (tk.t === 'COMMA') flush(); else cur.push(tk); }
-    flush();
-    return terms;
-  }
-  function reconstructAggName(body) {
-    // FUNC ( arg )  -> "FUNC(arg)"
-    const fn = body[0].v; const inner = body.slice(2, body.length - 1);
-    let a = inner.length === 1 && inner[0].t === 'STAR' ? '*' : (inner.map(function (t) { return t.t === 'DOT' ? '.' : t.v; }).join(''));
-    return fn + '(' + a + ')';
-  }
-  function makeAggCtx(bucket) { return function (n) { return computeAgg(n.fn, n.arg, bucket); }; }
-  function computeAgg(fn, arg, bucket) {
-    if (fn === 'COUNT') {
-      if (arg.kind === 'star') return bucket.length;
-      return bucket.filter(function (r) { return resolveCol(r, arg.ref) !== null && resolveCol(r, arg.ref) !== undefined; }).length;
-    }
-    const vals = bucket.map(function (r) { return resolveCol(r, arg.ref); }).filter(function (v) { return v !== null && v !== undefined; });
-    if (fn === 'MIN') return vals.length ? vals.reduce(function (a, b) { return a < b ? a : b; }) : null;
-    if (fn === 'MAX') return vals.length ? vals.reduce(function (a, b) { return a > b ? a : b; }) : null;
-    const nums = vals.map(Number);
-    if (fn === 'SUM') return nums.length ? nums.reduce(function (a, b) { return a + b; }, 0) : null;
-    if (fn === 'AVG') return nums.length ? (nums.reduce(function (a, b) { return a + b; }, 0) / nums.length) : null;
-    throw new SQLError("Unknown function " + fn);
-  }
-
-  const API = { run: run, tokenize: tokenize, SQLError: SQLError };
+  var API = { init: init, ready: ready, run: run };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
-  global.MiniSQL = API;
+  global.SQLEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);
-
 </script>
 <script>
 /* ============================================================
@@ -1813,6 +1272,10 @@ const SCHEMA = {
   attendance: ['member_id', 'class_id', 'sessions'],
 };
 
+// Boot the SQLite engine from the dataset above. Async (WASM fetch);
+// everything that executes queries waits on SQLEngine.ready before running.
+SQLEngine.init(DB);
+
 const BELTS = ['white', 'blue', 'purple', 'brown', 'black'];
 const BELT_COLORS = { white: '#E8E6DF', blue: '#3B82F6', purple: '#8B5CF6', brown: '#8A5A2B', black: '#2B2F36' };
 const BELT_META = {
@@ -2092,10 +1555,10 @@ function runQuery() {
   const sql = $('#editor').value.trim();
   if (!sql) { showResult(null, 'Type a query first, then press Run (or Ctrl/Cmd + Enter).', 'warn'); return; }
   state.lastAttempt = sql;
-  let got; try { got = MiniSQL.run(sql, DB); } catch (e) { state.attempts++; logAttempt(false, sql); showResult(null, '<b>That didn\u2019t run.</b> ' + escapeHtml(e.message), 'err'); maybeOfferExplain(); shake(); return; }
+  let got; try { got = SQLEngine.run(sql, DB); } catch (e) { state.attempts++; logAttempt(false, sql); showResult(null, '<b>That didn\u2019t run.</b> ' + escapeHtml(e.message), 'err'); maybeOfferExplain(); shake(); return; }
 
   const ex = curEx();
-  let expected; try { expected = MiniSQL.run(ex.sol, DB); } catch (e) { expected = null; }
+  let expected; try { expected = SQLEngine.run(ex.sol, DB); } catch (e) { expected = null; }
   let correct = expected && compareResults(got, expected, !!ex.ordered);
   if (correct && ex.requireColumns) {
     const have = got.columns.map(function (c) { return c.toLowerCase(); });
@@ -2164,13 +1627,13 @@ function isAdvancedBelt(b) { return !!ADVANCED_BELTS[b]; }
 function revealConfigured() { return /^https?:\/\//i.test(REVEAL_ENDPOINT); }
 function stripTags(s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, ''); }
 function schemaSummary() { return Object.keys(SCHEMA).map(function (t) { return t + '(' + SCHEMA[t].join(', ') + ')'; }).join('; '); }
-function sampleRun(sql) { try { var r = MiniSQL.run(sql, DB); return { columns: r.columns, rows: r.rows.slice(0, 8) }; } catch (e) { return null; } }
+function sampleRun(sql) { try { var r = SQLEngine.run(sql, DB); return { columns: r.columns, rows: r.rows.slice(0, 8) }; } catch (e) { return null; } }
 function revealDay() { return new Date().toISOString().slice(0, 10); }
 function revealCount() { try { var d = JSON.parse(localStorage.getItem('tatami.reveals') || '{}'); return (d && d.day === revealDay()) ? (d.count | 0) : 0; } catch (e) { return 0; } }
 function bumpRevealCount() { try { localStorage.setItem('tatami.reveals', JSON.stringify({ day: revealDay(), count: revealCount() + 1 })); } catch (e) {} }
 
 function diagListHtml(ex) {
-  var diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: MiniSQL.run, DB: DB }) : null;
+  var diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: SQLEngine.run, DB: DB }) : null;
   if (!diag || !diag.length) return '<p class="coach-p">Compare your result with the answer below \u2014 a clause or value differs.</p>';
   return '<ul class="ex-list">' + diag.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul>';
 }
@@ -2184,7 +1647,7 @@ function showExplain() {
     html += '<div class="ex-block"><div class="ex-h ex-h-coach">Your coach<span class="coach-badge">AI</span></div>' +
       '<div id="coach-block"><div class="coach-loading"><span class="coach-spin"></span>Reading your query\u2026</div></div></div>';
   } else {
-    const diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: MiniSQL.run, DB: DB }) : null;
+    const diag = state.lastAttempt ? SQLGen.diagnose(state.lastAttempt, ex, { run: SQLEngine.run, DB: DB }) : null;
     if (diag && diag.length) {
       html += '<div class="ex-block"><div class="ex-h ex-h-warn">What went wrong</div><ul class="ex-list">' + diag.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul></div>';
     }
@@ -2254,7 +1717,7 @@ function newRandom() {
   const b = belt();
   const tier = Math.floor(Math.random() * 4);
   const rng = SQLGen.makeRng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
-  state.randomEx = SQLGen.genExercise(b, tier, rng, { run: MiniSQL.run, DB: DB });
+  state.randomEx = SQLGen.genExercise(b, tier, rng, { run: SQLEngine.run, DB: DB });
   state.mode = 'random'; resetAttempt(); clearEditor(); renderTask();
   $('#explain-btn').classList.add('hidden');
   $('#editor').focus();
@@ -2362,12 +1825,25 @@ function buildLadders() {
     // Prefer authored/hybrid advanced content when present; otherwise fall back
     // to the existing generator (unchanged for white–black this phase).
     const adv = (typeof buildAdvancedLadder === 'function') ? buildAdvancedLadder(b, seedBase + i * 101) : null;
-    state.ladders[b] = adv || SQLGen.genLadder(b, seedBase + i * 101, { run: MiniSQL.run, DB: DB });
+    state.ladders[b] = adv || SQLGen.genLadder(b, seedBase + i * 101, { run: SQLEngine.run, DB: DB });
   });
 }
 function renderAll() { renderRail(); renderSchema(); renderClauseOrder(); renderTask(); updateProgress(); $('#xp').textContent = state.xp; }
 
+/* Shown if the sql.js engine can't be fetched on a cold, offline first visit.
+   (After one online visit the service worker keeps it cached for offline use.) */
+function engineLoadFailed(err) {
+  console.error('SQL engine failed to load:', err);
+  var b = document.createElement('div');
+  b.setAttribute('style', 'position:fixed;top:0;left:0;right:0;z-index:99;background:#241413;color:#f2c9c5;border-bottom:1px solid #e0685f;padding:12px 16px;font:600 13px/1.5 system-ui;text-align:center');
+  b.textContent = 'Couldn’t load the SQL engine — connect to the internet once and reload. After that, Tatami works offline.';
+  document.body.appendChild(b);
+}
+
 window.addEventListener('DOMContentLoaded', function () {
+  SQLEngine.ready.then(bootTraining, engineLoadFailed);
+});
+function bootTraining() {
   buildLadders();
   loadSaved();          // restore saved progress before the first render
   renderAll();
@@ -2383,7 +1859,7 @@ window.addEventListener('DOMContentLoaded', function () {
   $('#editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); } });
   // Reset now lives in Settings; wired in the shell. Landing view is the Dashboard,
   // so the belt briefing is shown on belt entry (goBelt), not on app load.
-});
+}
 
 /* Full progress reset — used by Settings. Clears saved data incl. stats/history. */
 function resetProgress() {
@@ -2634,7 +2110,7 @@ if ('serviceWorker' in navigator) {
         guard++;
         var g; try { g = entry.make(rng, ctx); } catch (_) { continue; }
         if (!g || !g.sol || seen[g.sol]) continue;
-        try { if (!MiniSQL.run(g.sol, DB).rows.length) continue; } catch (_) { continue; }
+        try { if (!SQLEngine.run(g.sol, DB).rows.length) continue; } catch (_) { continue; }
         seen[g.sol] = 1; g.belt = belt; g.degree = degree; g.concept = entry.concept; out.push(g);
       }
       return out;
@@ -2645,7 +2121,7 @@ if ('serviceWorker' in navigator) {
   function buildAdvancedLadder(belt, seed) {
     var blocks = DEGREE_CONTENT[belt];
     if (!blocks || !blocks.length) return null;
-    var rng = SQLGen.makeRng(seed >>> 0), ctx = { run: MiniSQL.run, DB: DB }, out = [];
+    var rng = SQLGen.makeRng(seed >>> 0), ctx = { run: SQLEngine.run, DB: DB }, out = [];
     blocks.forEach(function (blk) {
       (blk.entries || []).forEach(function (en) {
         expandEntry(en, belt, blk.degree, rng, ctx).forEach(function (e) { out.push(e); });
@@ -3046,7 +2522,7 @@ if ('serviceWorker' in navigator) {
     var fb = byId('sb-feedback'), out = byId('sb-result');
     if (!sql) { fb.className = 'feedback warn'; fb.innerHTML = 'Type a query first.'; out.innerHTML = ''; return; }
     var res;
-    try { res = MiniSQL.run(sql, DB); }
+    try { res = SQLEngine.run(sql, DB); }
     catch (e) { fb.className = 'feedback err'; fb.innerHTML = '<b>Error.</b> ' + escapeHtml(e.message); out.innerHTML = ''; return; }
     fb.className = 'feedback ok'; fb.innerHTML = res.rows.length + ' row' + (res.rows.length === 1 ? '' : 's') + ' · ' + res.columns.length + ' column' + (res.columns.length === 1 ? '' : 's');
     renderTable(out, res);
@@ -3124,6 +2600,12 @@ if ('serviceWorker' in navigator) {
   };
 
   window.addEventListener('DOMContentLoaded', function () {
+    // Wait for the SQL engine like the training boot does — the shell's first
+    // render (dashboard progress, continue-button) reads the built ladders.
+    // On engine failure the training boot already shows the error banner.
+    SQLEngine.ready.then(bootShell, function () {});
+  });
+  function bootShell() {
     ensureTracking();
     // sync milestone baseline to current progress so a reload never re-toasts earned marks
     BELT_ORDER.forEach(function (b) { state.ui.marksShown[b] = Math.max(state.ui.marksShown[b] || 0, marksFor(b)); });
@@ -3136,7 +2618,7 @@ if ('serviceWorker' in navigator) {
     // land on the last view used (default: dashboard); never auto-open 'train' cold
     var start = (state.ui && state.ui.view && state.ui.view !== 'train') ? state.ui.view : 'dashboard';
     showView(start);
-  });
+  }
 })();
 </script>
 </body>
