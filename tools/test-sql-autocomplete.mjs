@@ -271,6 +271,27 @@ test('clicking a popup row accepts it (covers mobile tap, which fires the same c
   assertEqual(value, 'SELECT name FROM members ', 'clicking the "members" row should insert it with a trailing space');
 });
 
+test('Ctrl+Enter still runs the query even while the popup is open', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.value = 'SEL';
+      ed.setSelectionRange(3, 3);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  const popupOpenBefore = await page.evaluate("!document.getElementById('editor')._acPopup.classList.contains('hidden')");
+  assert(popupOpenBefore, 'popup should be open before the Ctrl+Enter keypress');
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+    })();
+  `);
+  const value = await page.evaluate("document.getElementById('editor').value");
+  assertEqual(value, 'SEL', 'Ctrl+Enter must not accept the suggestion or mutate the text — it only runs the query');
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {
