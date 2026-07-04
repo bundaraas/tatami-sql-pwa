@@ -344,6 +344,33 @@ function waitForSandbox(page) {
   });
 }
 
+test('accepting after repositioning the caret with arrow keys does not corrupt text (regression)', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.focus();
+      ed.value = 'SEL';
+      ed.setSelectionRange(3, 3);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.setSelectionRange(2, 2);
+      ed.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }));
+    })();
+  `);
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    })();
+  `);
+  const value = await page.evaluate("document.getElementById('editor').value");
+  assertEqual(value, 'SELECT ', 'accepting after an ArrowLeft reposition must cleanly replace the whole word, not leave a stray trailing character');
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {

@@ -2578,7 +2578,9 @@ if ('serviceWorker' in navigator) {
       if (word === undefined) return;
       var text = editorEl.value;
       var caret = editorEl.selectionStart;
-      var newText = text.slice(0, acState.prefixStart) + word + ' ' + text.slice(caret);
+      var wordEnd = caret;
+      while (wordEnd < text.length && /[A-Za-z0-9_]/.test(text[wordEnd])) wordEnd++;
+      var newText = text.slice(0, acState.prefixStart) + word + ' ' + text.slice(wordEnd);
       editorEl.value = newText;
       var newCaret = acState.prefixStart + word.length + 1;
       editorEl.setSelectionRange(newCaret, newCaret);
@@ -2589,6 +2591,13 @@ if ('serviceWorker' in navigator) {
 
     editorEl.addEventListener('input', openPopup);
     editorEl.addEventListener('blur', closePopup);
+    editorEl.addEventListener('keyup', function (e) {
+      if (popup.classList.contains('hidden')) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') openPopup();
+    });
+    editorEl.addEventListener('click', function () {
+      if (!popup.classList.contains('hidden')) openPopup();
+    });
     popup.addEventListener('mousedown', function (e) { e.preventDefault(); });
     popup.addEventListener('click', function (e) {
       var li = e.target.closest('li');
