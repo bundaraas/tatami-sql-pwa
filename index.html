@@ -130,6 +130,12 @@
   .kbd{font-family:var(--mono);font-size:10.5px;color:var(--tx-faint)}
   #editor-wrap{position:relative}
   .sql-highlight{position:absolute;inset:0;margin:0;padding:14px 16px;font-family:var(--mono);font-size:14.5px;line-height:1.6;white-space:pre-wrap;word-wrap:break-word;overflow:hidden;pointer-events:none;background:#0d1117;color:#e8eef6}
+  .sql-ac-popup{position:fixed;z-index:50;max-height:200px;overflow-y:auto;background:#161b22;border:1px solid var(--line2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45);list-style:none;margin:0;padding:4px;min-width:120px;font-family:var(--mono);font-size:13.5px}
+  .sql-ac-popup.hidden{display:none}
+  .sql-ac-popup li{padding:7px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;color:#e8eef6}
+  .sql-ac-popup li.active{background:#232b38}
+  .sql-ac-popup li.sql-kw{color:#b98bff}
+  .sql-ac-popup li.sql-fn{color:#5aa9ff}
   #editor{width:100%;min-height:104px;resize:vertical;border:none;outline:none;background:transparent;color:transparent;caret-color:#e8eef6;font-family:var(--mono);font-size:14.5px;line-height:1.6;padding:14px 16px;display:block;position:relative;z-index:1}
   #editor::placeholder{color:#46505d}
   #editor-wrap.shake{animation:shake .35s}
@@ -2232,7 +2238,7 @@ function bootTraining() {
   $('#new-random-btn').onclick = newRandom;
   $('#back-ladder-btn').onclick = backToLadder;
   $('#editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); } });
-  window.attachHighlightOverlay($('#editor'), $('#editor-highlight'));
+  window.initSqlEditor($('#editor'), $('#editor-highlight'));
   // Reset now lives in Settings; wired in the shell. Landing view is the Dashboard,
   // so the belt briefing is shown on belt entry (goBelt), not on app load.
 }
@@ -2492,6 +2498,105 @@ if ('serviceWorker' in navigator) {
                .sort(function (a, b) { return a.length - b.length; });
   }
   window.getSqlSuggestions = getSqlSuggestions;
+
+  function caretPixelPosition(editorEl) {
+    var mirror = editorEl._acMirror;
+    if (!mirror) {
+      mirror = document.createElement('div');
+      mirror.className = 'sql-ac-mirror';
+      mirror.setAttribute('data-for', editorEl.id);
+      mirror.style.position = 'absolute';
+      mirror.style.visibility = 'hidden';
+      mirror.style.whiteSpace = 'pre-wrap';
+      mirror.style.wordWrap = 'break-word';
+      document.body.appendChild(mirror);
+      editorEl._acMirror = mirror;
+    }
+    var cs = window.getComputedStyle(editorEl);
+    ['fontFamily', 'fontSize', 'lineHeight', 'padding', 'border', 'boxSizing', 'width'].forEach(function (p) { mirror.style[p] = cs[p]; });
+    var before = editorEl.value.slice(0, editorEl.selectionStart);
+    mirror.textContent = before;
+    var marker = document.createElement('span');
+    marker.textContent = '​';
+    mirror.appendChild(marker);
+    var rect = editorEl.getBoundingClientRect();
+    var markerRect = marker.getBoundingClientRect();
+    var mirrorRect = mirror.getBoundingClientRect();
+    return {
+      left: rect.left + (markerRect.left - mirrorRect.left) - editorEl.scrollLeft,
+      top: rect.top + (markerRect.top - mirrorRect.top) - editorEl.scrollTop + parseFloat(cs.lineHeight || '20'),
+    };
+  }
+
+  function initSqlEditor(editorEl, backdropEl) {
+    // Views like Sandbox re-render their editor from scratch on every visit
+    // (innerHTML replace) — drop any popup/mirror left over from a prior
+    // instance of this same editor id so they don't pile up in <body>.
+    var stalePopup = document.querySelector('.sql-ac-popup[data-for="' + editorEl.id + '"]');
+    if (stalePopup) stalePopup.remove();
+    var staleMirror = document.querySelector('.sql-ac-mirror[data-for="' + editorEl.id + '"]');
+    if (staleMirror) staleMirror.remove();
+
+    attachHighlightOverlay(editorEl, backdropEl);
+    var popup = document.createElement('ul');
+    popup.className = 'sql-ac-popup hidden';
+    popup.setAttribute('data-for', editorEl.id);
+    document.body.appendChild(popup);
+    editorEl._acPopup = popup;
+    var acState = { suggestions: [], selectedIndex: 0, prefixStart: 0 };
+
+    function renderPopup() {
+      popup.innerHTML = acState.suggestions.map(function (s, i) {
+        return '<li class="' + (i === acState.selectedIndex ? 'active ' : '') + 'sql-' + suggestionKind(s) + '" data-i="' + i + '">' + s + '</li>';
+      }).join('');
+    }
+
+    function openPopup() {
+      var caret = editorEl.selectionStart;
+      var ctx = getCompletionContext(editorEl.value, caret);
+      var suggestions = getSqlSuggestions(editorEl.value, caret);
+      if (!suggestions.length) { closePopup(); return; }
+      acState.suggestions = suggestions;
+      acState.selectedIndex = 0;
+      acState.prefixStart = caret - ctx.prefix.length;
+      renderPopup();
+      popup.classList.remove('hidden');
+      var pos = caretPixelPosition(editorEl);
+      popup.style.left = pos.left + 'px';
+      popup.style.top = pos.top + 'px';
+    }
+
+    function closePopup() {
+      acState.suggestions = [];
+      popup.classList.add('hidden');
+    }
+
+    function acceptSuggestion(index) {
+      var word = acState.suggestions[index];
+      if (word === undefined) return;
+      var text = editorEl.value;
+      var caret = editorEl.selectionStart;
+      var newText = text.slice(0, acState.prefixStart) + word + ' ' + text.slice(caret);
+      editorEl.value = newText;
+      var newCaret = acState.prefixStart + word.length + 1;
+      editorEl.setSelectionRange(newCaret, newCaret);
+      editorEl.dispatchEvent(new Event('input', { bubbles: true }));
+      closePopup();
+      editorEl.focus();
+    }
+
+    editorEl.addEventListener('input', openPopup);
+    editorEl.addEventListener('blur', closePopup);
+    popup.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    popup.addEventListener('click', function (e) {
+      var li = e.target.closest('li');
+      if (li) acceptSuggestion(+li.getAttribute('data-i'));
+    });
+
+    editorEl._acAccept = acceptSuggestion;
+    editorEl._acState = acState;
+  }
+  window.initSqlEditor = initSqlEditor;
 
   /* ---------- persistent belt indicator + milestone toast (Part 3) ---------- */
   function updateBeltIndicator() {

@@ -179,6 +179,36 @@ test('suggestionKind classifies coloring per suggestion', async (page) => {
   assertEqual(await page.evaluate("window.suggestionKind('members')"), 'id');
 });
 
+test('popup opens with suggestions and closes when prefix has no match', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.focus();
+      ed.value = 'SEL';
+      ed.setSelectionRange(3, 3);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  const openState = await page.evaluate(`
+    (function () {
+      var p = document.getElementById('editor')._acPopup;
+      return { hidden: p.classList.contains('hidden'), firstText: p.children.length ? p.children[0].textContent : null };
+    })();
+  `);
+  assertEqual(openState, { hidden: false, firstText: 'SELECT' }, 'expected popup open with SELECT as first suggestion');
+
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.value = 'SELZZZ';
+      ed.setSelectionRange(6, 6);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  const closedState = await page.evaluate("document.getElementById('editor')._acPopup.classList.contains('hidden')");
+  assert(closedState, 'expected popup to close when no suggestions match');
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {
