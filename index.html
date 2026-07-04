@@ -2461,6 +2461,38 @@ if ('serviceWorker' in navigator) {
   }
   window.getCompletionContext = getCompletionContext;
 
+  var TOP_LEVEL_KEYWORDS = ['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT',
+    'JOIN', 'INNER JOIN', 'LEFT JOIN', 'ON', 'AND', 'OR', 'DISTINCT', 'UNION', 'UNION ALL'];
+
+  function allColumnNames() {
+    var seen = {}, out = [];
+    Object.keys(SCHEMA).forEach(function (t) {
+      SCHEMA[t].forEach(function (c) { if (!seen[c]) { seen[c] = 1; out.push(c); } });
+    });
+    return out;
+  }
+
+  function suggestionKind(word) {
+    var upper = word.toUpperCase();
+    if (SQL_FN[upper]) return 'fn';
+    var firstWord = word.split(' ')[0].toUpperCase();
+    if (SQL_KW[firstWord] || TOP_LEVEL_KEYWORDS.indexOf(word) !== -1) return 'kw';
+    return 'id';
+  }
+  window.suggestionKind = suggestionKind;
+
+  function getSqlSuggestions(text, caret) {
+    var ctx = getCompletionContext(text, caret);
+    var pool;
+    if (ctx.type === 'table') pool = Object.keys(SCHEMA);
+    else if (ctx.type === 'column') pool = allColumnNames().concat(Object.keys(SQL_FN));
+    else pool = TOP_LEVEL_KEYWORDS;
+    var prefixUp = ctx.prefix.toUpperCase();
+    return pool.filter(function (item) { return item.toUpperCase().indexOf(prefixUp) === 0; })
+               .sort(function (a, b) { return a.length - b.length; });
+  }
+  window.getSqlSuggestions = getSqlSuggestions;
+
   /* ---------- persistent belt indicator + milestone toast (Part 3) ---------- */
   function updateBeltIndicator() {
     var host = byId('belt-indicator'); if (!host) return;

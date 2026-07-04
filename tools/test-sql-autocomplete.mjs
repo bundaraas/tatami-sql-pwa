@@ -154,6 +154,31 @@ test('getCompletionContext classifies caret position', async (page) => {
   }
 });
 
+test('getSqlSuggestions filters by context and prefix', async (page) => {
+  const topLevel = await page.evaluate("window.getSqlSuggestions('', 0)");
+  assert(topLevel.includes('SELECT'), 'expected SELECT among top-level keyword suggestions');
+  assert(!topLevel.includes('name'), 'top-level suggestions must not include column names');
+
+  const afterSelect = await page.evaluate("window.getSqlSuggestions('SELECT ', 7)");
+  assert(afterSelect.includes('name') && afterSelect.includes('age') && afterSelect.includes('COUNT'), 'expected columns+functions after SELECT, got: ' + JSON.stringify(afterSelect));
+  assert(!afterSelect.includes('FROM'), 'must not suggest FROM as a column');
+
+  const nameCount = afterSelect.filter((s) => s === 'name').length;
+  assertEqual(nameCount, 1, 'name (present in both members and classes) must be deduped to one suggestion');
+
+  const afterFrom = await page.evaluate("window.getSqlSuggestions('SELECT name FROM ', 17)");
+  assertEqual(afterFrom.slice().sort(), ['attendance', 'classes', 'members'], 'expected all table names after FROM');
+
+  const afterFromPrefix = await page.evaluate("window.getSqlSuggestions('SELECT name FROM me', 19)");
+  assertEqual(afterFromPrefix, ['members'], 'expected only members to match prefix "me"');
+});
+
+test('suggestionKind classifies coloring per suggestion', async (page) => {
+  assertEqual(await page.evaluate("window.suggestionKind('SELECT')"), 'kw');
+  assertEqual(await page.evaluate("window.suggestionKind('COUNT')"), 'fn');
+  assertEqual(await page.evaluate("window.suggestionKind('members')"), 'id');
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {
