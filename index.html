@@ -2595,6 +2595,26 @@ if ('serviceWorker' in navigator) {
 
     editorEl._acAccept = acceptSuggestion;
     editorEl._acState = acState;
+
+    editorEl.addEventListener('keydown', function (e) {
+      if (popup.classList.contains('hidden')) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        acState.selectedIndex = (acState.selectedIndex + 1) % acState.suggestions.length;
+        renderPopup();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        acState.selectedIndex = (acState.selectedIndex - 1 + acState.suggestions.length) % acState.suggestions.length;
+        renderPopup();
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        if (e.ctrlKey || e.metaKey) return; // let Ctrl/Cmd+Enter run the query untouched
+        e.preventDefault();
+        acceptSuggestion(acState.selectedIndex);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closePopup();
+      }
+    });
   }
   window.initSqlEditor = initSqlEditor;
 

@@ -209,6 +209,68 @@ test('popup opens with suggestions and closes when prefix has no match', async (
   assert(closedState, 'expected popup to close when no suggestions match');
 });
 
+test('ArrowDown/Enter accepts the selected suggestion and keeps clause open for the next word', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.focus();
+      ed.value = 'SEL';
+      ed.setSelectionRange(3, 3);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    })();
+  `);
+  const value = await page.evaluate("document.getElementById('editor').value");
+  assertEqual(value, 'SELECT ', 'Enter should replace the partial word with the full keyword plus a trailing space');
+  const popupHidden = await page.evaluate("document.getElementById('editor')._acPopup.classList.contains('hidden')");
+  assert(popupHidden, 'popup should close after accepting via Enter');
+});
+
+test('Escape closes the popup without changing the text', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.value = 'FRO';
+      ed.setSelectionRange(3, 3);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    })();
+  `);
+  const value = await page.evaluate("document.getElementById('editor').value");
+  assertEqual(value, 'FRO', 'Escape must not change the typed text');
+  const popupHidden = await page.evaluate("document.getElementById('editor')._acPopup.classList.contains('hidden')");
+  assert(popupHidden, 'popup should close after Escape');
+});
+
+test('clicking a popup row accepts it (covers mobile tap, which fires the same click event)', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.value = 'SELECT name FROM mem';
+      ed.setSelectionRange(20, 20);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  await page.evaluate(`
+    (function () {
+      var li = document.getElementById('editor')._acPopup.querySelector('li');
+      li.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    })();
+  `);
+  const value = await page.evaluate("document.getElementById('editor').value");
+  assertEqual(value, 'SELECT name FROM members ', 'clicking the "members" row should insert it with a trailing space');
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {
