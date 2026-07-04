@@ -487,8 +487,10 @@
   .lib-empty{padding:26px;text-align:center;color:var(--tx-faint);font-size:13px}
 
   /* sandbox */
-  #sb-editor{width:100%;min-height:120px;resize:vertical;border:none;outline:none;background:#0d1117;color:#e8eef6;
-    font-family:var(--mono);font-size:16px;line-height:1.6;padding:14px 16px;display:block}
+  #sb-editor-wrap{position:relative}
+  #sb-editor-highlight{font-size:16px}
+  #sb-editor{width:100%;min-height:120px;resize:vertical;border:none;outline:none;background:transparent;color:transparent;caret-color:#e8eef6;
+    font-family:var(--mono);font-size:16px;line-height:1.6;padding:14px 16px;display:block;position:relative;z-index:1}
   .sb-samples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
   .sb-samples button{font-family:var(--mono);font-size:11px;background:#0e1218;border:1px solid var(--line2);
     color:var(--tx-dim);border-radius:7px;padding:6px 10px;cursor:pointer}
@@ -4129,7 +4131,7 @@ if ('serviceWorker' in navigator) {
         '<p class="view-sub">Free query mode against the dojo dataset — no grading.</p></div>' +
       '<div class="card editor-card" style="margin-bottom:12px">' +
         '<div class="editor-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="lbl">sandbox.sql</span><span class="spacer" style="flex:1"></span><span class="kbd">Ctrl/Cmd + Enter</span></div>' +
-        '<textarea id="sb-editor" spellcheck="false" placeholder="SELECT * FROM members">SELECT * FROM members</textarea>' +
+        '<div id="sb-editor-wrap"><div id="sb-editor-highlight" class="sql-highlight" aria-hidden="true"></div><textarea id="sb-editor" spellcheck="false" placeholder="SELECT * FROM members">SELECT * FROM members</textarea></div>' +
         '<div class="actions"><button class="btn btn-run" id="sb-run">' + icon('play', 16) + ' Run</button>' +
         '<button class="btn btn-hint" id="sb-clear">Clear</button></div></div>' +
       '<div class="sb-samples" id="sb-samples"></div>' +
@@ -4143,6 +4145,7 @@ if ('serviceWorker' in navigator) {
     byId('sb-run').onclick = sbRun;
     byId('sb-clear').onclick = function () { byId('sb-editor').value = ''; byId('sb-result').innerHTML = ''; byId('sb-feedback').className = 'feedback'; byId('sb-feedback').innerHTML = ''; byId('sb-editor').focus(); };
     byId('sb-editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sbRun(); } });
+    initSqlEditor(byId('sb-editor'), byId('sb-editor-highlight'));
     byId('view-sandbox').querySelectorAll('[data-peek]').forEach(function (btn) {
       btn.onclick = function () { var t = btn.getAttribute('data-peek'); byId('sb-editor').value = 'SELECT * FROM ' + t; sbRun(); };
     });

@@ -292,6 +292,58 @@ test('Ctrl+Enter still runs the query even while the popup is open', async (page
   assertEqual(value, 'SEL', 'Ctrl+Enter must not accept the suggestion or mutate the text — it only runs the query');
 });
 
+test('sandbox editor gets its own working autocomplete popup', async (page) => {
+  await page.evaluate("window.showView('sandbox')");
+  await waitForSandbox(page);
+  const hasBackdrop = await page.evaluate("!!document.getElementById('sb-editor-highlight')");
+  assert(hasBackdrop, 'expected #sb-editor-highlight to exist after rendering the sandbox view');
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('sb-editor');
+      ed.focus();
+      ed.value = 'SEL';
+      ed.setSelectionRange(3, 3);
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  const popupState = await page.evaluate(`
+    (function () {
+      var p = document.getElementById('sb-editor')._acPopup;
+      return { hidden: p.classList.contains('hidden'), firstText: p.children.length ? p.children[0].textContent : null };
+    })();
+  `);
+  assertEqual(popupState, { hidden: false, firstText: 'SELECT' }, 'expected sandbox popup to behave like the main editor');
+});
+
+test('re-rendering the sandbox view does not leak duplicate popups/mirrors', async (page) => {
+  await page.evaluate("window.showView('dashboard')");
+  await page.evaluate("window.showView('sandbox')");
+  await waitForSandbox(page);
+  await page.evaluate("window.showView('dashboard')");
+  await page.evaluate("window.showView('sandbox')");
+  await waitForSandbox(page);
+  const counts = await page.evaluate(`
+    ({
+      popups: document.querySelectorAll('.sql-ac-popup[data-for="sb-editor"]').length,
+      mirrors: document.querySelectorAll('.sql-ac-mirror[data-for="sb-editor"]').length,
+    })
+  `);
+  assertEqual(counts, { popups: 1, mirrors: 0 }, 'expected exactly one stale-free popup and no leftover mirror (mirror is only created lazily on first caret-position lookup)');
+});
+
+function waitForSandbox(page) {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    (function poll() {
+      page.evaluate("!!document.getElementById('sb-editor')").then((v) => {
+        if (v) return resolve();
+        if (Date.now() - start > 5000) return reject(new Error('sandbox editor never rendered'));
+        setTimeout(poll, 100);
+      });
+    })();
+  });
+}
+
 /* ===== end of appended tests ===== */
 
 async function main() {
