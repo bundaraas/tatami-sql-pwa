@@ -147,6 +147,37 @@
   .spark{position:absolute;width:7px;height:7px;border-radius:50%;left:0;top:0;opacity:0;animation:spark .7s ease-out forwards}
   @keyframes spark{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
   #hint{padding:12px 16px;background:#15201c;border-top:1px solid var(--green-soft);font-size:13px;color:#bfe6d4}
+  /* Phase 5b — reasoning (multiple-choice) exercises */
+  #mcq-choices{display:flex;flex-direction:column;gap:9px;padding:14px 16px;background:#0d1117}
+  .mcq-scn{font-size:13px;line-height:1.6;color:var(--tx-dim);background:#11161d;border:1px solid var(--line);border-left:2px solid var(--warn);border-radius:9px;padding:11px 14px;margin:0 0 4px;white-space:pre-wrap}
+  .mcq-scn code{background:#0e1218;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-family:var(--mono);font-size:12px}
+  .mcq-q{font-size:13.5px;color:var(--tx);margin:0 0 2px;font-weight:600}
+  .mcq-choice{display:flex;gap:11px;align-items:flex-start;text-align:left;width:100%;font-family:var(--body);font-size:13.5px;line-height:1.5;color:var(--tx);
+    background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:11px 14px;cursor:pointer;transition:border-color .12s,background .12s}
+  .mcq-choice:hover:not(:disabled){border-color:var(--tx-faint)}
+  .mcq-choice .mcq-key{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--tx-faint);flex:none;width:16px}
+  .mcq-choice code{background:#0e1218;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-family:var(--mono);font-size:12px}
+  .mcq-choice.correct{border-color:var(--green);background:#13241d;color:#cdf3e1}
+  .mcq-choice.correct .mcq-key{color:var(--green)}
+  .mcq-choice.wrong{border-color:var(--red);background:#241413;color:#f2c9c5}
+  .mcq-choice.wrong .mcq-key{color:var(--red)}
+  .mcq-choice:disabled{cursor:default;opacity:.9}
+  .mcq-explain{font-size:13px;line-height:1.6;color:var(--tx)}
+  .mcq-explain code{background:#0e1218;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-family:var(--mono);font-size:12px}
+  /* Phase 5c — schema-shape exercises (Red degrees 9-10) */
+  .schema-view{display:flex;flex-direction:column;gap:10px;padding:2px}
+  .schema-tbl{border:1px solid var(--line2);border-radius:10px;background:var(--panel2);overflow:hidden}
+  .schema-tname{font-family:var(--mono);font-size:12.5px;font-weight:700;color:#cdf3e1;background:#13241d;border-bottom:1px solid var(--line);padding:7px 12px}
+  .schema-cols{display:flex;flex-direction:column;gap:1px}
+  .schema-col{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--tx);padding:6px 12px;font-family:var(--mono)}
+  .schema-col:not(:last-child){border-bottom:1px solid var(--line)}
+  .schema-col b{color:var(--tx);font-weight:600}
+  .schema-col i{color:var(--tx-faint);font-style:normal;font-size:11.5px}
+  .schema-tag{margin-left:auto;font-family:var(--body);font-size:10.5px;font-weight:700;letter-spacing:.03em;color:var(--gold);background:#20242b;border:1px solid var(--line2);border-radius:20px;padding:1px 8px;white-space:nowrap}
+  /* flawed-schema scenario shown in a schema exercise prompt (reuses the reasoning-scenario look) */
+  .schema-scn{font-size:12.5px;line-height:1.55;color:var(--tx-dim);background:#11161d;border:1px solid var(--line);border-left:2px solid var(--warn);border-radius:9px;padding:10px 13px;margin:8px 0 2px;white-space:pre-wrap;font-family:var(--mono)}
+  .schema-scn b{color:#f2c9c5;font-weight:700}
+  .schema-scn .scn-lbl{display:block;font-family:var(--body);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--warn);margin-bottom:5px}
 
   /* feedback + result */
   .feedback{font-size:13.5px}
@@ -600,8 +631,9 @@
     </div>
 
     <div class="editor-card card">
-      <div class="editor-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="lbl">query.sql</span><span class="spacer"></span><span class="kbd">Ctrl/Cmd + Enter to run</span></div>
+      <div class="editor-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="lbl" id="editor-lbl">query.sql</span><span class="spacer"></span><span class="kbd" id="editor-kbd">Ctrl/Cmd + Enter to run</span></div>
       <div id="editor-wrap"><textarea id="editor" spellcheck="false" placeholder="SELECT ... FROM ..."></textarea></div>
+      <div id="mcq-choices" class="hidden"></div>
       <div class="actions">
         <button id="run-btn" class="btn btn-run">Run query</button>
         <button id="hint-btn" class="btn btn-hint">Hint</button>
@@ -765,7 +797,40 @@
     } finally { db.close(); }
   }
 
-  var API = { init: init, ready: ready, run: run };
+  // Execute a FULL multi-statement script (all CREATE TABLE / etc.) against a
+  // fresh EMPTY database, then read back the resulting schema. Used by the Red
+  // belt's schema-shape exercises (degrees 9-10), which are graded on the tables,
+  // keys and constraints the learner defines rather than on a query's result set.
+  // Throws (like run) if any statement is invalid SQL, so callers get the message.
+  function qid(name) { return '"' + String(name).replace(/"/g, '""') + '"'; }
+  function introspect(sql) {
+    if (!SQL) throw new Error('The SQL engine is still loading — give it a second and try again.');
+    var db = new SQL.Database();            // empty — the learner defines every table
+    try {
+      db.run(sql);                          // runs ALL statements; throws on bad SQL
+      var tables = {};
+      var tl = db.exec("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+      if (tl.length) tl[0].values.forEach(function (trow) {
+        var tname = trow[0], createSql = trow[1] || '';
+        var cols = [];
+        var ci = db.exec('PRAGMA table_info(' + qid(tname) + ')');
+        if (ci.length) ci[0].values.forEach(function (c) {
+          // PRAGMA table_info: cid, name, type, notnull, dflt_value, pk
+          cols.push({ name: c[1], type: c[2] || '', notnull: !!c[3], dflt: c[4], pk: c[5] | 0 });
+        });
+        var fks = [];
+        var fi = db.exec('PRAGMA foreign_key_list(' + qid(tname) + ')');
+        if (fi.length) fi[0].values.forEach(function (f) {
+          // PRAGMA foreign_key_list: id, seq, table, from, to, on_update, on_delete, match
+          fks.push({ table: f[2], from: f[3], to: f[4] });
+        });
+        tables[tname.toLowerCase()] = { name: tname, columns: cols, fks: fks, createSql: createSql };
+      });
+      return { tables: tables };
+    } finally { db.close(); }
+  }
+
+  var API = { init: init, ready: ready, run: run, introspect: introspect };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   global.SQLEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1009,6 +1074,18 @@
   }
 
   function describeSQL(sql) {
+    // Advanced constructs (Black belt+): clause-slicing would garble these, so
+    // describe the constructs in evaluation order instead of clause-by-clause.
+    if (/^\s*WITH\b/i.test(sql) || /\bOVER\s*\(/i.test(sql) || /\b(UNION|INTERSECT|EXCEPT)\b/i.test(sql) || /\(\s*SELECT\b/i.test(sql)) {
+      const s2 = [];
+      if (/^\s*WITH\b/i.test(sql)) s2.push({ k: 'WITH', t: 'Build the named subresult(s) first — each CTE is a full <code>SELECT</code> you can read on its own, top to bottom.' });
+      if (/\(\s*SELECT\b/i.test(sql) && !/^\s*WITH\b/i.test(sql)) s2.push({ k: 'SUBQUERY', t: 'Evaluate the inner <code>SELECT</code> first — its result feeds the outer query (once if uncorrelated, per-row if correlated).' });
+      if (/\b(UNION\s+ALL|UNION|INTERSECT|EXCEPT)\b/i.test(sql)) s2.push({ k: 'SET OP', t: 'Each side is a complete <code>SELECT</code>; the set operator then combines the two row sets (<code>UNION</code> de-duplicates, <code>UNION ALL</code> keeps everything).' });
+      if (/\bOVER\s*\(/i.test(sql)) s2.push({ k: 'WINDOW', t: 'The function before <code>OVER (…)</code> computes a value per row across its window — rows are kept, not collapsed like <code>GROUP BY</code>.' });
+      if (/\bCASE\b/i.test(sql)) s2.push({ k: 'CASE', t: '<code>CASE WHEN … THEN … ELSE … END</code> picks a value per row — the first matching WHEN wins.' });
+      s2.push({ k: 'SELECT', t: 'Finally the outer <code>SELECT</code> shapes the columns that come back' + (/\bORDER\s+BY\b/i.test(sql) ? ', and <code>ORDER BY</code> sorts the result.' : '.') });
+      return s2;
+    }
     const c = sliceClauses(sql);
     const steps = [];
     // execution order: FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT
@@ -1276,14 +1353,16 @@ const SCHEMA = {
 // everything that executes queries waits on SQLEngine.ready before running.
 SQLEngine.init(DB);
 
-const BELTS = ['white', 'blue', 'purple', 'brown', 'black'];
-const BELT_COLORS = { white: '#E8E6DF', blue: '#3B82F6', purple: '#8B5CF6', brown: '#8A5A2B', black: '#2B2F36' };
+const BELTS = ['white', 'blue', 'purple', 'brown', 'black', 'coral', 'red'];
+const BELT_COLORS = { white: '#E8E6DF', blue: '#3B82F6', purple: '#8B5CF6', brown: '#8A5A2B', black: '#2B2F36', coral: '#B01E1E', red: '#B01E1E' };
 const BELT_META = {
   white:  { title: 'Reading the mat',   kicker: 'SELECT \u00b7 FROM', intro: 'Pick a table, pick which columns you want back. That is the whole of SELECT and FROM.' },
   blue:   { title: 'Filtering rows',    kicker: 'WHERE',             intro: 'Keep only the members you care about. WHERE tests every row and lets the matching ones through.' },
   purple: { title: 'Sort & trim',       kicker: 'ORDER BY \u00b7 LIMIT \u00b7 DISTINCT', intro: 'Control the order of your results and how many you keep. Sort first, then cut.' },
   brown:  { title: 'Summarising',       kicker: 'COUNT \u00b7 GROUP BY', intro: 'Stop listing rows and start counting them. Aggregates squash many rows into one number.' },
-  black:  { title: 'Combining tables',  kicker: 'JOIN',              intro: 'Real data is split across tables. JOIN stitches them back together on a shared key.' },
+  black:  { title: 'Advanced technique', kicker: 'SUBQUERY · CTE · WINDOW', intro: 'Queries inside queries. Six degrees: subqueries, set operations, CTEs, window functions, running totals, and capstone combinations.' },
+  coral:  { title: 'Performance & control', kicker: 'RECURSIVE · EXPLAIN · TRANSACTION', intro: 'Beyond writing a query: making it fast and safe. Two degrees — recursive CTEs and reading query plans, then transactions and isolation.' },
+  red:    { title: 'Schema design', kicker: 'NORMALIZE · PRIMARY/FOREIGN KEY · CHECK', intro: 'The final grade: designing the tables themselves. Two degrees — normalize a flawed schema and design its constraints, then critique and redesign a schema whose flaws only sample data reveals.' },
 };
 const TIER_LABELS = ['I \u00b7 basics', 'II', 'III', 'IV \u00b7 toughest'];
 
@@ -1310,9 +1389,19 @@ const BRIEFING = {
     examples: [['SELECT COUNT(*) FROM members', 'count all members'], ['SELECT belt, COUNT(*) FROM members GROUP BY belt', 'count per belt'], ['SELECT belt, COUNT(*) AS n FROM members GROUP BY belt HAVING COUNT(*) > 1', 'only belts with 2+ members']],
   },
   black: {
-    cmds: [['INNER JOIN \u2026 ON', 'combine two tables on a shared key (matches only)'], ['LEFT JOIN \u2026 ON', 'keep every left row, even unmatched (NULL gaps)'], ['table.column', 'say which table a column comes from'], ['IS NULL', 'test for a missing value']],
-    ties: 'A JOIN builds one wide combined table from two. After that, WHERE, GROUP BY and ORDER BY \u2014 everything from earlier belts \u2014 works exactly the same on the joined result.',
-    examples: [['SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id', 'names + sessions'], ['SELECT members.name, SUM(attendance.sessions) AS total FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name', 'total sessions per member'], ['SELECT members.name FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL', 'who never attended']],
+    cmds: [['(SELECT \u2026)', 'a query inside a query \u2014 its result feeds the outer one'], ['UNION / INTERSECT / EXCEPT', 'combine, overlap or subtract two row sets'], ['WITH name AS (\u2026)', 'a CTE \u2014 name a subresult, then query it'], ['RANK() OVER (PARTITION BY \u2026)', 'rank rows within groups without collapsing them'], ['LAG / LEAD', 'read the previous / next row\u2019s value'], ['CASE WHEN \u2026 END', 'pick a value per row']],
+    ties: 'Everything from earlier belts still applies \u2014 these tools just let one query feed another. A subquery or CTE is a full SELECT; a window function is an aggregate that keeps the rows. Degrees 1\u20136 build up one tool at a time, then the capstone combines them.',
+    examples: [['SELECT name FROM members WHERE age > (SELECT AVG(age) FROM members)', 'subquery: older than the average'], ['WITH t AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id) SELECT m.name, t.total FROM members m INNER JOIN t ON m.member_id = t.member_id', 'CTE: totals, then a join against them'], ['SELECT name, belt, RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members', 'window: rank inside each belt']],
+  },
+  coral: {
+    cmds: [['WITH RECURSIVE', 'a CTE that refers to itself — build sequences and walk hierarchies'], ['UNION ALL (in a recursive CTE)', 'joins the seed row to each new generation'], ['EXPLAIN QUERY PLAN', 'ask SQLite how it will run a query, before running it'], ['SCAN vs SEARCH', 'read every row, or jump straight to matches via an index'], ['BEGIN / COMMIT / ROLLBACK', 'group changes so they all apply, or none do'], ['isolation level', 'how far one transaction is shielded from another’s uncommitted work']],
+    ties: 'Earlier belts were about getting the <i>right rows</i>. Coral is about the two things that matter once queries are correct: <b>speed</b> (how the engine plans a query, and how an index turns a full scan into a direct lookup) and <b>safety</b> (wrapping changes in a transaction so a half-finished update can never be left behind). A recursive CTE extends the <code>WITH</code> you met at black belt by letting the CTE reference itself.',
+    examples: [['WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 5) SELECT n FROM seq', 'recursion: generate the numbers 1 to 5'], ["EXPLAIN QUERY PLAN SELECT name FROM members WHERE belt = 'blue'", 'the plan: SCAN members — no index, every row is read'], ['BEGIN; UPDATE members SET monthly_fee = 70 WHERE member_id = 1; ROLLBACK;', 'the fee change is undone — ROLLBACK discards the whole transaction']],
+  },
+  red: {
+    cmds: [['CREATE TABLE', 'define a table: its columns and their types'], ['PRIMARY KEY', 'the column(s) that uniquely identify a row'], ['FOREIGN KEY … REFERENCES', 'force a column to match a real row in another table'], ['CHECK (…)', 'reject any row that fails a condition'], ['NOT NULL', 'a column that must always have a value'], ['normalization (1NF–3NF)', 'store every fact once, in the right table']],
+    ties: 'Every earlier belt <i>queried</i> a schema someone else designed. Red belt is designing it well: splitting a flawed table so each fact lives in one place (<b>normalization</b>), then guarding it with keys and <code>CHECK</code>s so bad data can’t get in. You’ll write <code>CREATE TABLE</code> statements and be graded on the <b>shape</b> of the schema — its tables, keys and constraints — not on a query result.',
+    examples: [['CREATE TABLE belts (belt_id INTEGER PRIMARY KEY, belt TEXT NOT NULL)', 'a table with a primary key and a required column'], ['FOREIGN KEY (belt_id) REFERENCES belts (belt_id)', 'link a member row to a real belt'], ['age INTEGER CHECK (age > 0)', 'a constraint that rejects impossible ages']],
   },
 };
 const BELT_SUMMARY = {
@@ -1320,7 +1409,9 @@ const BELT_SUMMARY = {
   blue:  'WHERE is a sieve: the database tests each row and drops the ones that fail. <b>AND</b> needs all tests true, <b>OR</b> needs one. <b>IN</b>, <b>BETWEEN</b> and <b>LIKE</b> are shorthands for tests you could write the long way.',
   purple:'They run in a fixed order: <b>ORDER BY</b> arranges the rows, then <b>LIMIT</b> slices the top N. That sequence is why \u201ctop 3 oldest\u201d works. <b>DISTINCT</b> collapses identical rows into one.',
   brown: '<b>GROUP BY</b> sorts rows into buckets that share a value; an aggregate then crushes each bucket to a single number. <b>WHERE</b> filters rows before grouping; <b>HAVING</b> filters the buckets after.',
-  black: 'A <b>JOIN</b> matches rows from two tables on a shared key. <b>INNER</b> keeps only matched pairs; <b>LEFT</b> keeps every left row, filling gaps with NULL \u2014 which is exactly how you find who never showed up.',
+  black: 'A <b>subquery</b> or <b>CTE</b> is a complete query whose result feeds another; <b>set operators</b> combine whole row sets; a <b>window function</b> computes across rows <i>without</i> collapsing them \u2014 <code>RANK() OVER (PARTITION BY \u2026)</code> is GROUP BY\u2019s keep-the-rows cousin.',
+  coral: 'A <b>recursive CTE</b> feeds its own output back in to build sequences and hierarchies; <b>EXPLAIN QUERY PLAN</b> reveals whether the engine does a full <code>SCAN</code> or an indexed <code>SEARCH</code>; a <b>transaction</b> (<code>BEGIN \u2026 COMMIT</code>) makes a group of changes all-or-nothing, and the <b>isolation level</b> decides what concurrent transactions can see.',
+  red:   'Good design stores every fact <b>once</b>: <b>normalization</b> splits a flawed table so a repeated value (a belt\u2019s rank, an instructor\u2019s phone) lives in one place, linked back by a <b>FOREIGN KEY</b>. A <b>PRIMARY KEY</b> gives each row a stable identity; <b>CHECK</b> and <b>NOT NULL</b> constraints reject impossible data at the source \u2014 so the schema itself, not hopeful application code, keeps the data honest.',
 };
 
 /* ===== Clause order reference ===== */
@@ -1353,6 +1444,7 @@ function persist() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 2,
+      blackV2: true,   // black progress is for the Phase 5a curriculum (see loadSaved migration)
       xp: state.xp,
       solved: state.solved,
       m: state.m,
@@ -1375,11 +1467,27 @@ function loadSaved() {
     if (d.solved && typeof d.solved === 'object') state.solved = d.solved;
     if (d.briefingSeen && typeof d.briefingSeen === 'object') state.briefingSeen = d.briefingSeen;
     if (typeof d.m === 'number' && d.m >= 0 && d.m < BELTS.length) state.m = d.m | 0;
-    if (typeof d.t === 'number' && d.t >= 0 && d.t < 20) state.t = d.t | 0;
+    if (typeof d.t === 'number' && d.t >= 0) state.t = d.t | 0;
+    // clamp position to the current belt's ladder (advanced belts run past 20)
+    const lad = state.ladders[BELTS[state.m]];
+    if (lad && state.t >= lad.length) state.t = 0;
     if (d.stats && typeof d.stats === 'object' && d.stats.byBelt) state.stats = d.stats;
     if (Array.isArray(d.history)) state.history = d.history;
     if (d.streak && typeof d.streak === 'object') state.streak = d.streak;
     if (d.ui && typeof d.ui === 'object') state.ui = d.ui;
+    /* One-time migration (Phase 5a): black's ladder was replaced — the old
+       20-exercise JOIN ladder became the 60-exercise advanced curriculum, so
+       saved black#N entries point at different content. Clear black progress
+       once; persist() then stamps blackV2 so new black progress is kept. */
+    if (!d.blackV2) {
+      Object.keys(state.solved).forEach(function (k) { if (k.indexOf('black#') === 0) delete state.solved[k]; });
+      if (state.ui && state.ui.marksShown) delete state.ui.marksShown.black;
+      if (state.stats && state.stats.byBelt) delete state.stats.byBelt.black;
+      state.history = (state.history || []).filter(function (h) { return h.belt !== 'black'; });
+      if (state.ui && state.ui.lastTrain && state.ui.lastTrain.belt === 'black') state.ui.lastTrain = null;
+      if (BELTS[state.m] === 'black') state.t = 0;
+      persist();
+    }
     return true;
   } catch (e) { return false; }
 }
@@ -1392,7 +1500,7 @@ function curEx() { return state.mode === 'random' ? state.randomEx : ladder()[st
 function totalLadder() { return window.PROGRAM_TOTAL || (BELTS.length * 20); }
 function solvedLadderCount() { return Object.keys(state.solved).length; }
 function beltSolved(b) { return state.ladders[b].filter(function (_, i) { return state.solved[key(b, i)]; }).length; }
-function beltDone(b) { return beltSolved(b) === 20; }
+function beltDone(b) { const L = (state.ladders[b] || []).length; return L > 0 && beltSolved(b) === L; }
 function beltIdx(b) { return BELTS.indexOf(b); }
 
 /* ===== Result comparison ===== */
@@ -1430,7 +1538,7 @@ function renderRail() {
     item.innerHTML = beltDot(b, done, active) +
       '<span class="rail-meta"><span class="rail-belt">' + b + ' belt</span>' +
       '<span class="rail-title">' + BELT_META[b].title + '</span>' +
-      '<span class="rail-prog">' + beltSolved(b) + '/20</span></span>';
+      '<span class="rail-prog">' + beltSolved(b) + '/' + (state.ladders[b] || []).length + '</span></span>';
     item.onclick = function () { goBelt(i); };
     rail.appendChild(item);
   });
@@ -1474,6 +1582,10 @@ function renderTask() {
   $('#kicker').textContent = meta.kicker;
   $('#mod-title').textContent = meta.title;
   $('#mod-intro').innerHTML = meta.intro;
+  // Random drills only exist for belts with generative SQL templates (white–black).
+  // Coral/Red are recursive/reasoning/schema content, so hide the button there.
+  const hasRandom = !!(window.SQLGen && SQLGen.GEN && SQLGen.GEN[b]);
+  if ($('#random-btn')) $('#random-btn').classList.toggle('hidden', !hasRandom);
 
   // ladder strip (grouped by tier), or random banner
   const strip = $('#ladder-strip'); const banner = $('#random-banner');
@@ -1481,36 +1593,68 @@ function renderTask() {
     strip.classList.add('hidden'); banner.classList.remove('hidden');
   } else {
     banner.classList.add('hidden'); strip.classList.remove('hidden'); strip.innerHTML = '';
-    for (let tier = 0; tier < 4; tier++) {
+    // chips grouped by tier (legacy 4\u00d75 belts) or by degree (advanced hybrid belts)
+    const lad = ladder();
+    const groups = [];
+    if (lad.length && lad[0].degree) {
+      lad.forEach(function (e, i) {
+        const g = groups[groups.length - 1];
+        if (!g || g.degree !== e.degree) groups.push({ degree: e.degree, label: 'degree ' + e.degree, start: i, count: 1 });
+        else g.count++;
+      });
+    } else {
+      for (let tier = 0; tier < 4; tier++) groups.push({ label: TIER_LABELS[tier], start: tier * 5, count: 5 });
+    }
+    groups.forEach(function (gdef) {
       const grp = el('div', 'tier-grp');
-      grp.appendChild(el('span', 'tier-label', TIER_LABELS[tier]));
+      grp.appendChild(el('span', 'tier-label', gdef.label));
       const chips = el('div', 'tier-chips');
-      for (let j = 0; j < 5; j++) {
-        const idx = tier * 5 + j;
+      for (let j = 0; j < gdef.count; j++) {
+        const idx = gdef.start + j;
         const c = el('button', 'tchip' + (idx === state.t ? ' cur' : '') + (state.solved[key(b, idx)] ? ' ok' : ''));
         c.textContent = state.solved[key(b, idx)] ? '\u2713' : (idx + 1);
         c.onclick = function () { state.t = idx; state.mode = 'ladder'; resetAttempt(); renderTask(); clearEditor(); };
         chips.appendChild(c);
       }
       grp.appendChild(chips); strip.appendChild(grp);
-    }
+    });
   }
 
   const ex = curEx();
-  $('#task-num').textContent = state.mode === 'random' ? 'Random drill' : ('Challenge ' + (state.t + 1) + ' of 20');
-  $('#task-tier').innerHTML = 'difficulty ' + tierPips(ex.tier);
+  $('#task-num').textContent = state.mode === 'random' ? 'Random drill' : ('Challenge ' + (state.t + 1) + ' of ' + ladder().length);
+  $('#task-tier').innerHTML = ex.degree
+    ? 'degree ' + ex.degree + (ex.concept ? ' \u00b7 ' + ex.concept : '')
+    : 'difficulty ' + tierPips(ex.tier);
   $('#task-prompt').innerHTML = ex.prompt;
 
-  // regressive guidance: show worked example only on the two easiest tiers
+  // reasoning exercises (transactions / query-plan): swap the SQL editor for a choice panel.
+  // schema exercises (Red degrees 9-10): keep the editor, but the learner writes CREATE TABLE.
+  const isMcq = ex.type === 'mcq';
+  const isSchema = ex.type === 'schema';
+  $('#editor-wrap').classList.toggle('hidden', isMcq);
+  $('#run-btn').classList.toggle('hidden', isMcq);
+  if ($('#editor-kbd')) $('#editor-kbd').classList.toggle('hidden', isMcq);
+  if ($('#editor-lbl')) $('#editor-lbl').textContent = isMcq ? 'choose the correct answer' : (isSchema ? 'schema.sql' : 'query.sql');
+  if ($('#editor')) $('#editor').placeholder = isSchema ? 'CREATE TABLE ...' : 'SELECT ... FROM ...';
+  if ($('#run-btn')) $('#run-btn').textContent = isSchema ? 'Build schema' : 'Run query';
+  const mcqBox = $('#mcq-choices');
+  mcqBox.classList.toggle('hidden', !isMcq);
+  if (isMcq) renderChoices(ex); else mcqBox.innerHTML = '';
+
+  // regressive guidance: show worked example only on the two easiest tiers (SQL exercises only)
   const exBox = $('#example-box');
-  if (ex.tier <= 2) {
+  if (!isMcq && !isSchema && ex.tier <= 2) {
     const eg = BRIEFING[b].examples[Math.min(ex.tier - 1, BRIEFING[b].examples.length - 1)];
     exBox.classList.remove('hidden');
     exBox.innerHTML = '<span class="eg-tag">pattern</span> <code>' + escapeHtml(eg[0]) + '</code> <span class="eg-note">\u2014 ' + eg[1] + '</span>';
   } else { exBox.classList.add('hidden'); }
 
   $('#hint').classList.add('hidden');
-  $('#hint').innerHTML = '<b>Hint.</b> Build it in run-order: ' + hintFor(ex);
+  $('#hint').innerHTML = (isMcq || isSchema)
+    ? '<b>Hint.</b> ' + (ex.hints && ex.hints.length ? ex.hints[0] : (isSchema
+        ? 'Split the flawed table so each fact lives in exactly one place, then wire the parts back together with a <code>FOREIGN KEY</code>.'
+        : 'Re-read the scenario, decide what the transaction or query plan guarantees, then rule out the options that contradict it.'))
+    : '<b>Hint.</b> Build it in run-order: ' + hintFor(ex);
   $('#explain-panel').classList.add('hidden'); $('#explain-panel').innerHTML = '';
 
   const solved = state.mode === 'ladder' && state.solved[key(b, state.t)];
@@ -1552,6 +1696,8 @@ function showResult(res, msg, kind) {
 
 /* ===== Run / check ===== */
 function runQuery() {
+  const cur = curEx();
+  if (cur && cur.type === 'schema') { runSchemaAttempt(); return; }   // Red degrees 9-10: grade the schema, not a result set
   const sql = $('#editor').value.trim();
   if (!sql) { showResult(null, 'Type a query first, then press Run (or Ctrl/Cmd + Enter).', 'warn'); return; }
   state.lastAttempt = sql;
@@ -1610,6 +1756,171 @@ function onSolved(got) {
   if (wasNew && typeof onExerciseSolved === 'function') onExerciseSolved(belt());  // live belt update + stripe/degree toast
 }
 
+/* ===== Reasoning (multiple-choice) exercises — degree 7 optimization & degree 8 transactions =====
+   No SQL is executed; the learner picks an option. Grades into the same solve/XP/
+   progress flow as SQL exercises, so hints, reveal, streaks and belt advancement all work. */
+const MCQ_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
+function renderChoices(ex) {
+  const box = $('#mcq-choices'); box.innerHTML = '';
+  const solved = state.mode === 'ladder' && state.solved[key(belt(), state.t)];
+  (ex.choices || []).forEach(function (ch, i) {
+    const btn = el('button', 'mcq-choice' + (solved && i === ex.answer ? ' correct' : ''));
+    btn.type = 'button';
+    btn.innerHTML = '<span class="mcq-key">' + (MCQ_KEYS[i] || (i + 1)) + '</span><span class="mcq-txt">' + ch + '</span>';
+    if (solved) btn.disabled = true; else btn.onclick = function () { gradeMcq(i); };
+    box.appendChild(btn);
+  });
+}
+function gradeMcq(idx) {
+  const ex = curEx();
+  if (!ex || ex.type !== 'mcq') return;
+  state.lastAttempt = '';                              // no SQL — the AI coach path is skipped for MCQ
+  const chosen = stripTags(ex.choices[idx]);
+  const btns = $('#mcq-choices').querySelectorAll('.mcq-choice');
+  if (idx === ex.answer) {
+    logAttempt(true, chosen);
+    btns.forEach(function (b, i) { b.disabled = true; if (i === ex.answer) b.classList.add('correct'); });
+    onSolved(null);                                    // null result — showResult renders the "Solved" feedback with no table
+  } else {
+    state.attempts++; logAttempt(false, chosen);
+    if (btns[idx]) { btns[idx].classList.add('wrong'); btns[idx].disabled = true; }
+    const hints = ex.hints || [];
+    const h = hints.length ? hints[Math.min(state.attempts - 1, hints.length - 1)]
+      : 'Not quite — rule out the options that contradict what the transaction or query plan actually guarantees.';
+    showResult(null, '<b>Not quite.</b> ' + h, 'warn');
+    if (typeof highlightSQLCode === 'function') highlightSQLCode($('#feedback'));
+    maybeOfferExplain();
+  }
+}
+
+/* ===== Schema-shape exercises (Red belt degrees 9-10) =====
+   The learner writes CREATE TABLE statements; we grade the SHAPE of the schema
+   they build (tables, columns, primary keys, foreign keys, CHECK/NOT NULL) rather
+   than a query result set. The reference solution (ex.sol) DEFINES the target:
+   the learner's schema must be a structural superset of it, so any equivalent
+   design that keeps the required tables/keys/constraints passes. */
+function typeFamily(t) {
+  // SQLite type affinity, collapsed to the families that matter for grading.
+  t = String(t || '').toUpperCase();
+  if (!t) return '';
+  if (t.indexOf('INT') >= 0) return 'integer';
+  if (t.indexOf('CHAR') >= 0 || t.indexOf('CLOB') >= 0 || t.indexOf('TEXT') >= 0) return 'text';
+  if (t.indexOf('REAL') >= 0 || t.indexOf('FLOA') >= 0 || t.indexOf('DOUB') >= 0) return 'real';
+  return '';   // NUMERIC / BLOB / unknown \u2014 don't grade on type
+}
+// Column names referenced inside any CHECK(...) clause of a CREATE statement.
+function checkCols(createSql) {
+  var set = {}, re = /CHECK\s*\(([^)]*)\)/gi, m;
+  while ((m = re.exec(createSql))) {
+    var idre = /[A-Za-z_][A-Za-z0-9_]*/g, w;
+    while ((w = idre.exec(m[1]))) set[w[0].toLowerCase()] = 1;
+  }
+  return set;
+}
+// Grade a learner's CREATE-TABLE script against the reference solution's schema.
+// Returns { ran, runError, ok, errors:[html strings] }.
+function gradeSchema(userSql, ex) {
+  var target;
+  try { target = SQLEngine.introspect(ex.sol); }
+  catch (e) { return { ran: true, ok: false, errors: ['(internal) reference schema failed to build'] }; }
+  var got;
+  try { got = SQLEngine.introspect(userSql); }
+  catch (e) { return { ran: false, runError: e.message, ok: false, errors: [] }; }
+  var errors = [];
+  Object.keys(target.tables).forEach(function (tk) {
+    var tt = target.tables[tk], gt = got.tables[tk];
+    if (!gt) { errors.push('Missing table <code>' + tt.name + '</code>.'); return; }
+    var gcols = {}; gt.columns.forEach(function (c) { gcols[c.name.toLowerCase()] = c; });
+    tt.columns.forEach(function (col) {
+      var gc = gcols[col.name.toLowerCase()];
+      if (!gc) { errors.push('Table <code>' + tt.name + '</code> needs a <code>' + col.name + '</code> column.'); return; }
+      if (col.pk && !gc.pk) errors.push('<code>' + tt.name + '.' + col.name + '</code> should be part of the <b>PRIMARY KEY</b>.');
+      if (col.notnull && !gc.notnull && !gc.pk) errors.push('<code>' + tt.name + '.' + col.name + '</code> should be <b>NOT NULL</b>.');
+      var tf = typeFamily(col.type), gf = typeFamily(gc.type);
+      if (tf && gf && tf !== gf) errors.push('<code>' + tt.name + '.' + col.name + '</code> should be an <b>' + tf.toUpperCase() + '</b> column.');
+    });
+    tt.fks.forEach(function (fk) {
+      var found = gt.fks.some(function (g) {
+        return g.from.toLowerCase() === fk.from.toLowerCase() && g.table.toLowerCase() === fk.table.toLowerCase()
+          && (!fk.to || !g.to || g.to.toLowerCase() === fk.to.toLowerCase());
+      });
+      if (!found) errors.push('<code>' + tt.name + '.' + fk.from + '</code> should be a <b>FOREIGN KEY</b> referencing <code>' + fk.table + (fk.to ? '.' + fk.to : '') + '</code>.');
+    });
+    var wantChecks = checkCols(tt.createSql), haveChecks = checkCols(gt.createSql);
+    Object.keys(wantChecks).forEach(function (c) {
+      if (gcols[c] && !haveChecks[c]) errors.push('<code>' + tt.name + '.' + c + '</code> needs a <b>CHECK</b> constraint.');
+    });
+  });
+  return { ran: true, ok: errors.length === 0, errors: errors };
+}
+function schemaHintMsg(errors, n) {
+  if (!errors || !errors.length) return 'The structure looks right \u2014 double-check column names, types or spelling.';
+  var show = Math.min(errors.length, n);   // reveal one more issue per attempt
+  var head = errors.length === 1 ? 'One thing to fix:' : (errors.length + ' things to fix' + (show < errors.length ? ' (showing ' + show + '):' : ':'));
+  return head + '<ul class="ex-list">' + errors.slice(0, show).map(function (e) { return '<li>' + e + '</li>'; }).join('') + '</ul>';
+}
+// Render the schema the learner actually built, as compact table cards.
+function showSchemaResult(schema) {
+  var box = $('#result'); if (!box) return;
+  if (!schema || !Object.keys(schema.tables).length) { box.innerHTML = ''; return; }
+  var html = '<div class="schema-view">';
+  Object.keys(schema.tables).forEach(function (tk) {
+    var t = schema.tables[tk];
+    html += '<div class="schema-tbl"><div class="schema-tname">' + escapeHtml(t.name) + '</div><div class="schema-cols">';
+    t.columns.forEach(function (c) {
+      var tags = [];
+      if (c.pk) tags.push('PK');
+      var fk = t.fks.filter(function (f) { return f.from.toLowerCase() === c.name.toLowerCase(); })[0];
+      if (fk) tags.push('FK\u2192' + fk.table);
+      if (c.notnull && !c.pk) tags.push('NN');
+      if (checkCols(t.createSql)[c.name.toLowerCase()]) tags.push('CHECK');
+      html += '<span class="schema-col"><b>' + escapeHtml(c.name) + '</b>' + (c.type ? ' <i>' + escapeHtml(c.type) + '</i>' : '') +
+        (tags.length ? ' <span class="schema-tag">' + tags.join(' \u00b7 ') + '</span>' : '') + '</span>';
+    });
+    html += '</div></div>';
+  });
+  box.innerHTML = html + '</div>';
+}
+function runSchemaAttempt() {
+  var sql = $('#editor').value.trim();
+  if (!sql) { showResult(null, 'Write your <code>CREATE TABLE</code> statements, then press Run (or Ctrl/Cmd + Enter).', 'warn'); return; }
+  state.lastAttempt = sql;
+  var ex = curEx();
+  var res = gradeSchema(sql, ex);
+  if (!res.ran) { state.attempts++; logAttempt(false, sql); showResult(null, '<b>That didn\u2019t run.</b> ' + escapeHtml(res.runError), 'err'); maybeOfferExplain(); shake(); return; }
+  var built = null; try { built = SQLEngine.introspect(sql); } catch (e) {}
+  if (res.ok) {
+    logAttempt(true, sql);
+    onSolved(null);                 // marks solved, XP, progression (clears #result)
+    showSchemaResult(built);        // then show the schema they built
+  } else {
+    state.attempts++; logAttempt(false, sql);
+    showResult(null, '<b>Not quite.</b> ' + schemaHintMsg(res.errors, state.attempts), 'warn');
+    showSchemaResult(built);
+    if (typeof highlightSQLCode === 'function') highlightSQLCode($('#feedback'));
+    maybeOfferExplain(); shake();
+  }
+}
+/* Reveal for schema exercises \u2014 the reference CREATE TABLE script + why it's normalized. */
+function showExplainSchema(ex) {
+  var html = '';
+  if (state.lastAttempt) {
+    var res = gradeSchema(state.lastAttempt, ex);
+    if (res.ran && !res.ok && res.errors.length) {
+      html += '<div class="ex-block"><div class="ex-h ex-h-warn">What\u2019s missing</div><ul class="ex-list">' +
+        res.errors.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul></div>';
+    }
+  }
+  html += '<div class="ex-block"><div class="ex-h ex-h-ok">A correct schema</div><pre class="ex-sql">' + escapeHtml(ex.sol) + '</pre>' +
+    '<button id="copy-sol" class="mini-btn">Copy into editor</button></div>';
+  if (ex.explain) html += '<div class="ex-block"><div class="ex-h">Why this design</div><div class="mcq-explain">' + ex.explain + '</div></div>';
+  var p = $('#explain-panel'); p.innerHTML = html; p.classList.remove('hidden');
+  if (typeof highlightSQLCode === 'function') highlightSQLCode(p);
+  state.revealed = true;
+  $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; $('#editor').focus(); };
+  p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
 /* ===== Show & explain ===== */
 /* Phase 4 \u2014 personalized AI reveal endpoint (Cloudflare Worker).
    Leave REVEAL_ENDPOINT as the placeholder to keep the app fully static and
@@ -1640,6 +1951,8 @@ function diagListHtml(ex) {
 
 function showExplain() {
   const ex = curEx();
+  if (ex.type === 'mcq') { showExplainMcq(ex); return; }
+  if (ex.type === 'schema') { showExplainSchema(ex); return; }
   const advanced = isAdvancedBelt(ex.belt) && revealConfigured() && !!state.lastAttempt;
   const steps = SQLGen.describeSQL(ex.sol);
   let html = '';
@@ -1662,6 +1975,17 @@ function showExplain() {
   $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; $('#editor').focus(); };
   p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   if (advanced) fetchPersonalReveal(ex);
+}
+
+/* Reveal for reasoning exercises — a static worked explanation (no user SQL to send the AI coach). */
+function showExplainMcq(ex) {
+  let html = '<div class="ex-block"><div class="ex-h ex-h-ok">The answer</div>' +
+    '<div class="mcq-explain"><b>' + (MCQ_KEYS[ex.answer] || (ex.answer + 1)) + '.</b> ' + ex.choices[ex.answer] + '</div></div>';
+  if (ex.explain) html += '<div class="ex-block"><div class="ex-h">Why</div><div class="mcq-explain">' + ex.explain + '</div></div>';
+  const p = $('#explain-panel'); p.innerHTML = html; p.classList.remove('hidden');
+  if (typeof highlightSQLCode === 'function') highlightSQLCode(p);
+  state.revealed = true;
+  p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function coachFallback(ex, note) {
@@ -1708,13 +2032,18 @@ function goBelt(i) {
 function firstUnsolved(b) { const idx = state.ladders[b].findIndex(function (_, i) { return !state.solved[key(b, i)]; }); return idx < 0 ? 0 : idx; }
 function nextTask() {
   if (state.mode === 'random') { newRandom(); return; }
-  if (state.t < 19) state.t++;
+  if (state.t < ladder().length - 1) state.t++;
   else if (state.m < BELTS.length - 1) { goBelt(state.m + 1); return; }
   resetAttempt(); clearEditor(); renderTask(); renderRail();
   $('#editor').focus();
 }
 function newRandom() {
   const b = belt();
+  if (!(window.SQLGen && SQLGen.GEN && SQLGen.GEN[b])) {   // no random templates for this belt (coral/red)
+    state.mode = 'ladder'; renderTask();
+    showResult(null, 'Random drills aren’t available on the ' + b + ' belt — its challenges are hand-crafted. Work the ladder instead.', 'warn');
+    return;
+  }
   const tier = Math.floor(Math.random() * 4);
   const rng = SQLGen.makeRng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
   state.randomEx = SQLGen.genExercise(b, tier, rng, { run: SQLEngine.run, DB: DB });
@@ -1769,6 +2098,49 @@ function moduleSVG(b) {
     buckets.forEach(function (bk, i) { const x = 30 + i * 140; s += '<rect x="' + x + '" y="34" width="116" height="86" rx="8" fill="' + BG + '" stroke="' + LINE + '"/>'; for (let j = 0; j < bk[1]; j++) s += '<rect x="' + (x + 12) + '" y="' + (44 + j * 16) + '" width="58" height="11" rx="2" fill="' + LINE + '"/>'; s += '<text x="' + (x + 80) + '" y="74" fill="' + GD + '" font-size="22" font-weight="700">' + bk[1] + '</text><text x="' + (x + 4) + '" y="136" fill="' + G + '" font-size="11">COUNT(*) = ' + bk[1] + '</text>'; });
     return frame(s);
   }
+  if (b === 'coral') {
+    let cs = '<text x="24" y="18" fill="' + INK + '" font-size="11">recursive CTE — each row feeds the next</text>';
+    for (let i = 0; i < 5; i++) {
+      const x = 26 + i * 58;
+      cs += '<rect x="' + x + '" y="30" width="40" height="28" rx="6" fill="' + BG + '" stroke="' + G + '"/><text x="' + (x + 20) + '" y="49" fill="' + TX + '" font-size="13" text-anchor="middle">' + (i + 1) + '</text>';
+      if (i < 4) cs += '<path d="M' + (x + 40) + ' 44 L' + (x + 58) + ' 44" stroke="' + GD + '" stroke-width="2" marker-end="url(#ah)"/>';
+    }
+    cs += '<defs><marker id="ah" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="' + GD + '"/></marker></defs>';
+    cs += '<text x="24" y="92" fill="' + INK + '" font-size="11">transaction — all of it, or none of it</text>';
+    cs += '<rect x="24" y="104" width="412" height="52" rx="9" fill="none" stroke="' + GD + '" stroke-dasharray="5 4"/>';
+    cs += '<text x="40" y="126" fill="' + G + '" font-size="12" font-family="ui-monospace,Menlo,monospace">BEGIN</text>';
+    cs += '<text x="40" y="146" fill="' + TX + '" font-size="12" font-family="ui-monospace,Menlo,monospace">UPDATE … ; UPDATE …</text>';
+    cs += '<text x="300" y="146" fill="' + G + '" font-size="12" font-family="ui-monospace,Menlo,monospace">COMMIT ✓</text>';
+    return frame(cs);
+  }
+  if (b === 'red') {
+    var rs = '<text x="24" y="16" fill="' + INK + '" font-size="11">one flawed table — belt rank repeats on every row</text>';
+    // flawed wide table on the left
+    rs += '<rect x="20" y="26" width="150" height="70" rx="7" fill="' + BG + '" stroke="' + GD + '" stroke-dasharray="4 3"/>';
+    rs += '<text x="30" y="42" fill="' + TX + '" font-size="10" font-family="ui-monospace,Menlo,monospace">member  belt  rank</text>';
+    var rr = [['Kira', 'blue', '3'], ['Sam', 'white', '1'], ['Tariq', 'blue', '3']];
+    for (var ri = 0; ri < 3; ri++) { var yy = 56 + ri * 14; rs += '<text x="30" y="' + yy + '" fill="' + (ri === 2 ? GD : INK) + '" font-size="10" font-family="ui-monospace,Menlo,monospace">' + rr[ri][0] + '  ' + rr[ri][1] + '  ' + rr[ri][2] + (ri === 2 ? '  ↩ dup' : '') + '</text>'; }
+    // arrow: split
+    rs += '<path d="M176 60 L212 60" stroke="' + G + '" stroke-width="2" marker-end="url(#rah)"/><text x="178" y="52" fill="' + G + '" font-size="10">split</text>';
+    rs += '<defs><marker id="rah" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 z" fill="' + G + '"/></marker></defs>';
+    // two normalized tables on the right
+    rs += '<rect x="220" y="26" width="104" height="46" rx="7" fill="' + BG + '" stroke="' + G + '"/>';
+    rs += '<text x="230" y="40" fill="' + G + '" font-size="10" font-family="ui-monospace,Menlo,monospace">members</text>';
+    rs += '<text x="230" y="54" fill="' + TX + '" font-size="9.5" font-family="ui-monospace,Menlo,monospace">member_id (PK)</text>';
+    rs += '<text x="230" y="66" fill="' + GD + '" font-size="9.5" font-family="ui-monospace,Menlo,monospace">belt_id (FK) →</text>';
+    rs += '<rect x="220" y="86" width="104" height="46" rx="7" fill="' + BG + '" stroke="' + G + '"/>';
+    rs += '<text x="230" y="100" fill="' + G + '" font-size="10" font-family="ui-monospace,Menlo,monospace">belts</text>';
+    rs += '<text x="230" y="114" fill="' + TX + '" font-size="9.5" font-family="ui-monospace,Menlo,monospace">belt_id (PK)</text>';
+    rs += '<text x="230" y="126" fill="' + TX + '" font-size="9.5" font-family="ui-monospace,Menlo,monospace">belt, rank</text>';
+    // FK link between the two
+    rs += '<path d="M324 62 C348 62 348 100 324 104" fill="none" stroke="' + GD + '" stroke-width="1.6" stroke-dasharray="3 3"/>';
+    // constraint chips
+    rs += '<rect x="352" y="30" width="96" height="20" rx="10" fill="none" stroke="' + G + '"/><text x="360" y="44" fill="' + G + '" font-size="10" font-family="ui-monospace,Menlo,monospace">PRIMARY KEY</text>';
+    rs += '<rect x="352" y="56" width="96" height="20" rx="10" fill="none" stroke="' + GD + '"/><text x="362" y="70" fill="' + GD + '" font-size="10" font-family="ui-monospace,Menlo,monospace">FOREIGN KEY</text>';
+    rs += '<rect x="352" y="82" width="96" height="20" rx="10" fill="none" stroke="' + INK + '"/><text x="374" y="96" fill="' + TX + '" font-size="10" font-family="ui-monospace,Menlo,monospace">CHECK</text>';
+    rs += '<text x="24" y="150" fill="' + GD + '" font-size="11">every fact stored once, linked by keys, guarded by constraints</text>';
+    return frame(rs);
+  }
   let s = '<text x="24" y="18" fill="' + INK + '" font-size="11">members</text><text x="300" y="18" fill="' + INK + '" font-size="11">attendance</text>';
   const left = ['1 Kira', '3 Noa', '7 Eva'], right = ['1 \u00b712', '3 \u00b720', '\u2014'];
   for (let i = 0; i < 3; i++) { const y = 34 + i * 38, orphan = i === 2; s += '<rect x="24" y="' + y + '" width="120" height="26" rx="5" fill="' + BG + '" stroke="' + LINE + '"/><text x="34" y="' + (y + 17) + '" fill="' + TX + '" font-size="12">' + left[i] + '</text>'; s += '<rect x="300" y="' + y + '" width="120" height="26" rx="5" fill="' + (orphan ? 'none' : BG) + '" stroke="' + (orphan ? '#5a3' : LINE) + '" stroke-dasharray="' + (orphan ? '4 3' : '0') + '"/><text x="312" y="' + (y + 17) + '" fill="' + (orphan ? '#7c8' : TX) + '" font-size="12">' + right[i] + '</text>'; s += '<line x1="144" y1="' + (y + 13) + '" x2="300" y2="' + (y + 13) + '" stroke="' + (orphan ? GD : G) + '" stroke-width="2" stroke-dasharray="' + (orphan ? '4 4' : '0') + '"/>'; }
@@ -1801,8 +2173,9 @@ function showPromotion() {
   $('#promo-belt').style.background = BELT_COLORS[b];
   $('#promo-belt').style.color = b === 'white' ? '#222' : '#fff';
   $('#promo-belt').textContent = b + ' belt';
-  $('#promo-head').textContent = next ? ('Promoted! ' + b + ' \u2192 ' + next) : 'Black belt \u2014 course complete';
-  $('#promo-sub').textContent = next ? ('You cleared all 20 ' + b + '-belt challenges (' + BELT_META[b].kicker + ').') : 'You reached the top of the current program. That\u2019s real, usable SQL.';
+  const beltSize = (window.BELT_CONFIG && window.BELT_CONFIG[b]) ? window.BELT_CONFIG[b].size : 20;
+  $('#promo-head').textContent = next ? ('Promoted! ' + b + ' \u2192 ' + next) : 'Red belt \u2014 mastery complete';
+  $('#promo-sub').textContent = next ? ('You cleared all ' + beltSize + ' ' + b + '-belt challenges (' + BELT_META[b].kicker + ').') : 'You cleared all 240 challenges, White through Red. That\u2019s real, usable SQL \u2014 from SELECT to schema design.';
   $('#promo-summary-title').textContent = 'Why it works';
   $('#promo-summary-text').innerHTML = BELT_SUMMARY[b];
   $('#promo-svg').innerHTML = moduleSVG(b);
@@ -2094,10 +2467,1033 @@ if ('serviceWorker' in navigator) {
      Entry shapes:
        { kind:'core', concept, ex:{ prompt, sol, ordered?, requireColumns? } }
        { kind:'gen',  concept, count, make:function(rng, ctx){ return {prompt, sol, ...}; } }
+       { kind:'quiz', concept, ex:{ prompt, choices:[...], answer:Number, hints?, explain? } }  // reasoning MCQ, no SQL
+       { kind:'quizgen', concept, count, make:function(rng){ return {prompt, choices, answer, hints?, explain?}; } }
+     Reasoning entries resolve to { type:'mcq', ... } exercises (graded by choice, not by
+     result set) — used for degree-7 query-optimization and degree-8 transaction content,
+     which the engine cannot execute (only the first statement of a multi-statement runs).
      DEGREE_CONTENT[belt] = [ { degree:Number, entries:[ Entry, ... ] }, ... ]
+
+     Black belt (Phase 5a): 6 degrees x 10 = 60 exercises.
+       1 subqueries · 2 set ops · 3 CTEs · 4 window ranking
+       5 LAG/LEAD + running totals · 6 capstone (CASE + combined)
+     Coral belt (Phase 5b): 2 degrees x 20 = 40 exercises.
+       7 recursive CTEs (executable SQL) + query optimization (reasoning MCQ)
+       8 transactions & isolation (reasoning MCQ — no live multi-statement SQL)
+     Red stays empty until phase 5c.
      ============================================================ */
-  var DEGREE_CONTENT = { black: [], coral: [], red: [] };
+  function dp(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
+
+  var DEGREE_CONTENT = { black: [
+
+    /* ---------- degree 1 — subqueries (correlated & uncorrelated) ---------- */
+    { degree: 1, entries: [
+      { kind: 'core', concept: 'subqueries', ex: {
+        prompt: 'Show the <b>name and age</b> of members <b>older than the dojo’s average age</b>. Use a <b>subquery</b> — no hard-coded numbers.',
+        sol: 'SELECT name, age FROM members WHERE age > (SELECT AVG(age) FROM members)' } },
+      { kind: 'core', concept: 'subqueries', ex: {
+        prompt: 'Show the <b>names</b> of members who have <b>attended at least one class</b> — using <code>IN</code> with a subquery on attendance, not a join.',
+        sol: 'SELECT name FROM members WHERE member_id IN (SELECT member_id FROM attendance)' } },
+      { kind: 'core', concept: 'subqueries', ex: {
+        prompt: 'For every class show its <b>name</b> and its <b>number of attendance records</b> — computed with a <b>correlated subquery</b> in the SELECT list.',
+        sol: 'SELECT name, (SELECT COUNT(*) FROM attendance WHERE attendance.class_id = classes.class_id) AS records FROM classes' } },
+      { kind: 'gen', concept: 'subqueries', count: 4, make: function (rng) {
+        var col = dp(rng, ['age', 'monthly_fee']);
+        var fcol = col === 'age' ? 'age' : 'monthly fee';
+        var opts = [['AVG', '<', 'below the dojo’s average'], ['MIN', '>', 'above the lowest'], ['MAX', '=', 'equal to the highest']];
+        if (col === 'monthly_fee') opts.push(['AVG', '>', 'above the dojo’s average']); // age>AVG(age) would duplicate core #1
+        var o = dp(rng, opts);
+        return {
+          prompt: 'Show the <b>name and ' + fcol + '</b> of members whose ' + fcol + ' is <b>' + o[2] + ' ' + fcol + '</b>. Use a <b>subquery</b>, not a hard-coded number.',
+          sol: 'SELECT name, ' + col + ' FROM members WHERE ' + col + ' ' + o[1] + ' (SELECT ' + o[0] + '(' + col + ') FROM members)'
+        };
+      } },
+      { kind: 'gen', concept: 'subqueries', count: 3, make: function (rng) {
+        var t = dp(rng, ['never', 'discipline', 'correlated']);
+        if (t === 'never') return {
+          prompt: 'Show the <b>name</b> of any member who has <b>never attended</b> a class — using <code>NOT IN</code> with a subquery.',
+          sol: 'SELECT name FROM members WHERE member_id NOT IN (SELECT member_id FROM attendance)' };
+        if (t === 'discipline') { var d = dp(rng, ['BJJ', 'Judo', 'Wrestling']); return {
+          prompt: 'Show the <b>names</b> of members who attended a <b>' + d + '</b> class. Use <b>nested subqueries</b> (attendance filtered by class) — no joins.',
+          sol: "SELECT name FROM members WHERE member_id IN (SELECT member_id FROM attendance WHERE class_id IN (SELECT class_id FROM classes WHERE discipline = '" + d + "'))" }; }
+        return {
+          prompt: 'Show every member’s <b>name</b> and their <b>total sessions</b> — 0 if they never attended — via a <b>correlated subquery</b> wrapped in <code>COALESCE</code>.',
+          sol: 'SELECT name, COALESCE((SELECT SUM(sessions) FROM attendance WHERE attendance.member_id = members.member_id), 0) AS total FROM members' };
+      } },
+    ] },
+
+    /* ---------- degree 2 — set operations ---------- */
+    { degree: 2, entries: [
+      { kind: 'core', concept: 'set operations', ex: {
+        prompt: 'Build <b>one combined list</b> (a single column) of every belt colour in members and every discipline offered — <b>no duplicates</b>. Use <code>UNION</code>.',
+        sol: 'SELECT belt FROM members UNION SELECT discipline FROM classes' } },
+      { kind: 'core', concept: 'set operations', ex: {
+        prompt: 'The same combined list, but <b>keeping duplicates</b>: every member’s belt value plus every class’s discipline. Use <code>UNION ALL</code>.',
+        sol: 'SELECT belt FROM members UNION ALL SELECT discipline FROM classes' } },
+      { kind: 'core', concept: 'set operations', ex: {
+        prompt: 'Which <b>member_id</b> values appear in <b>both</b> the members table and the attendance table? Use <code>INTERSECT</code>.',
+        sol: 'SELECT member_id FROM members INTERSECT SELECT member_id FROM attendance' } },
+      { kind: 'core', concept: 'set operations', ex: {
+        prompt: 'Which <b>member_id</b> is in members but <b>missing entirely</b> from attendance? Use <code>EXCEPT</code>.',
+        sol: 'SELECT member_id FROM members EXCEPT SELECT member_id FROM attendance' } },
+      { kind: 'gen', concept: 'set operations', count: 3, make: function (rng) {
+        var a = dp(rng, [['age > 40', 'older than 40'], ['age < 25', 'younger than 25'], ['monthly_fee = 90', 'paying a 90 fee']]);
+        var d = dp(rng, ['BJJ', 'Judo', 'Wrestling']);
+        return {
+          prompt: 'One de-duplicated list of people: <b>names of members ' + a[1] + '</b> together with the <b>instructors of ' + d + ' classes</b>. Use <code>UNION</code>.',
+          sol: 'SELECT name FROM members WHERE ' + a[0] + " UNION SELECT instructor FROM classes WHERE discipline = '" + d + "'"
+        };
+      } },
+      { kind: 'gen', concept: 'set operations', count: 3, make: function (rng) {
+        var op = dp(rng, ['INTERSECT', 'EXCEPT']);
+        var c = dp(rng, [["belt = 'white'", 'white belts'], ['monthly_fee = 60', 'paying 60'], ['age < 30', 'under 30'], ['joined_year < 2020', 'joined before 2020']]);
+        if (op === 'INTERSECT') return {
+          prompt: 'Show the <b>member_id</b>s of members <b>' + c[1] + '</b> who also show up in attendance — use <code>INTERSECT</code> against the attendance table.',
+          sol: 'SELECT member_id FROM members WHERE ' + c[0] + ' INTERSECT SELECT member_id FROM attendance' };
+        // EXCEPT runs the other way round — "members EXCEPT attendance" always lands
+        // on the same single non-attender and would make the core answer pass here too.
+        return {
+          prompt: 'Show the <b>member_id</b>s of attendees who are <b>not</b> members <b>' + c[1] + '</b> — use <code>EXCEPT</code>, starting from the attendance table.',
+          sol: 'SELECT member_id FROM attendance EXCEPT SELECT member_id FROM members WHERE ' + c[0] };
+      } },
+    ] },
+
+    /* ---------- degree 3 — CTEs (single and multi-CTE chains) ---------- */
+    { degree: 3, entries: [
+      { kind: 'core', concept: 'CTEs', ex: {
+        prompt: 'Using a <b>CTE</b> named <code>totals</code> holding each member’s total sessions, show every attending member’s <b>name and total</b>.',
+        sol: 'WITH totals AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id) SELECT m.name, totals.total FROM members m INNER JOIN totals ON m.member_id = totals.member_id' } },
+      { kind: 'core', concept: 'CTEs', ex: {
+        prompt: 'With a CTE of <b>total sessions per class</b>, show the <b>class name and total</b> for classes with <b>more than 20</b> total sessions.',
+        sol: 'WITH ct AS (SELECT class_id, SUM(sessions) AS total FROM attendance GROUP BY class_id) SELECT c.name, ct.total FROM classes c INNER JOIN ct ON c.class_id = ct.class_id WHERE ct.total > 20' } },
+      { kind: 'core', concept: 'CTEs', ex: {
+        prompt: 'Chain <b>two CTEs</b>: first each member’s total sessions, then the <b>average of those totals</b>. Show <b>name and total</b> for members whose total beats that average.',
+        sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), avg_t AS (SELECT AVG(total) AS a FROM mt) SELECT m.name, mt.total FROM members m INNER JOIN mt ON m.member_id = mt.member_id WHERE mt.total > (SELECT a FROM avg_t)' } },
+      { kind: 'gen', concept: 'CTEs', count: 4, make: function (rng) {
+        if (dp(rng, ['member', 'class']) === 'member') {
+          var o = dp(rng, [['SUM', 'total sessions', [8, 12, 15]], ['MAX', 'highest single session count', [8, 10]], ['COUNT', 'number of attendance records', [1]]]);
+          var v = dp(rng, o[2]);
+          return {
+            prompt: 'Using a CTE of each member’s <b>' + o[1] + '</b>, show the <b>name</b> and that value for members where it is <b>greater than ' + v + '</b>.',
+            sol: 'WITH t AS (SELECT member_id, ' + o[0] + '(sessions) AS v FROM attendance GROUP BY member_id) SELECT m.name, t.v FROM members m INNER JOIN t ON m.member_id = t.member_id WHERE t.v > ' + v };
+        }
+        var oc = dp(rng, [['SUM', 'total sessions', [20, 25, 45]], ['AVG', 'average sessions', [9, 12]]]); // thresholds straddle data points so each variant has a distinct result
+        var vc = dp(rng, oc[2]);
+        return {
+          prompt: 'Using a CTE of each class’s <b>' + oc[1] + '</b>, show the <b>class name</b> and that value for classes where it is <b>greater than ' + vc + '</b>.',
+          sol: 'WITH t AS (SELECT class_id, ' + oc[0] + '(sessions) AS v FROM attendance GROUP BY class_id) SELECT c.name, t.v FROM classes c INNER JOIN t ON c.class_id = t.class_id WHERE t.v > ' + vc };
+      } },
+      { kind: 'gen', concept: 'CTEs', count: 3, make: function (rng) {
+        var ent = dp(rng, [['member', 'members m', 'm.member_id = t.member_id', 'member_id'], ['class', 'classes c', 'c.class_id = t.class_id', 'class_id']]);
+        var alias = ent[1].slice(-1);
+        // member+AVG would duplicate core #3 of this degree — classes keep all three modes
+        var mode = ent[0] === 'member'
+          ? dp(rng, [['MAX', 'highest', '='], ['MIN', 'lowest', '=']])
+          : dp(rng, [['MAX', 'highest', '='], ['MIN', 'lowest', '='], ['AVG', 'above-average', '>']]);
+        return {
+          prompt: 'Chain <b>two CTEs</b>: total sessions per ' + ent[0] + ', then the <b>' + mode[1] + ' total</b>. Show the <b>name and total</b> of the ' + ent[0] + (mode[2] === '=' ? '(s) hitting it exactly.' : 's beating it.'),
+          sol: 'WITH t AS (SELECT ' + ent[3] + ', SUM(sessions) AS total FROM attendance GROUP BY ' + ent[3] + '), x AS (SELECT ' + mode[0] + '(total) AS v FROM t) SELECT ' + alias + '.name, t.total FROM ' + ent[1] + ' INNER JOIN t ON ' + ent[2] + ' WHERE t.total ' + mode[2] + ' (SELECT v FROM x)'
+        };
+      } },
+    ] },
+
+    /* ---------- degree 4 — window function basics ---------- */
+    { degree: 4, entries: [
+      { kind: 'core', concept: 'window ranking', ex: {
+        prompt: 'Rank <b>all members by age</b>, oldest first — show <b>name, age and the rank</b>. Use <code>RANK() OVER</code>.',
+        sol: 'SELECT name, age, RANK() OVER (ORDER BY age DESC) AS rnk FROM members' } },
+      { kind: 'core', concept: 'window ranking', ex: {
+        prompt: '<b>Within each belt</b>, rank members by age, oldest first — show <b>name, belt, age and the rank inside their belt</b>. Use <code>PARTITION BY</code>.',
+        sol: 'SELECT name, belt, age, RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members' } },
+      { kind: 'core', concept: 'window ranking', ex: {
+        prompt: 'Rank members by <b>monthly fee</b>, highest first, using <code>DENSE_RANK</code> so ties share a rank with <b>no gaps</b> — show name, monthly_fee and the rank.',
+        sol: 'SELECT name, monthly_fee, DENSE_RANK() OVER (ORDER BY monthly_fee DESC) AS rnk FROM members' } },
+      { kind: 'gen', concept: 'window ranking', count: 4, make: function (rng) {
+        // sessions are tie-free inside every partition, so all three rank fns would
+        // return identical values — fix RANK and vary partition x direction instead
+        var part = dp(rng, [['class_id', 'class'], ['member_id', 'member']]);
+        var dir = dp(rng, [['DESC', 'most sessions first'], ['ASC', 'fewest sessions first']]);
+        return {
+          prompt: 'For every attendance record show <b>member_id, class_id, sessions</b> and its <code>RANK</code> by sessions (' + dir[1] + ') <b>within its ' + part[1] + '</b>.',
+          sol: 'SELECT member_id, class_id, sessions, RANK() OVER (PARTITION BY ' + part[0] + ' ORDER BY sessions ' + dir[0] + ') AS rnk FROM attendance'
+        };
+      } },
+      { kind: 'gen', concept: 'window ranking', count: 3, make: function (rng) {
+        // pools chosen so the fn choice is visible in the result and no variant
+        // mirrors core #1 (RANK age DESC) or core #3 (DENSE_RANK fee DESC)
+        var col = dp(rng, ['age', 'monthly_fee', 'joined_year']);
+        var fn, dir;
+        if (col === 'age') { fn = 'ROW_NUMBER'; dir = ['ASC', 'youngest first']; }
+        else if (col === 'monthly_fee') { var c2 = dp(rng, [['RANK', 'ASC', 'lowest first'], ['RANK', 'DESC', 'highest first'], ['DENSE_RANK', 'ASC', 'lowest first']]); fn = c2[0]; dir = [c2[1], c2[2]]; }
+        else { fn = 'RANK'; dir = dp(rng, [['ASC', 'earliest first'], ['DESC', 'most recent first']]); }
+        var fcol = col === 'monthly_fee' ? 'monthly fee' : (col === 'joined_year' ? 'joining year' : 'age');
+        return {
+          prompt: 'Rank every member by <b>' + fcol + '</b> (' + dir[1] + ') — show <b>name, ' + fcol + '</b> and the <code>' + fn + '</code>.',
+          sol: 'SELECT name, ' + col + ', ' + fn + '() OVER (ORDER BY ' + col + ' ' + dir[0] + ') AS rnk FROM members'
+        };
+      } },
+    ] },
+
+    /* ---------- degree 5 — LAG / LEAD, running totals ---------- */
+    { degree: 5, entries: [
+      { kind: 'core', concept: 'LAG · LEAD · running totals', ex: {
+        prompt: 'Order members by <b>joined_year</b> (break ties by member_id) and show <b>name, joined_year and the running total of monthly fees</b> collected so far.',
+        sol: 'SELECT name, joined_year, SUM(monthly_fee) OVER (ORDER BY joined_year, member_id) AS running FROM members ORDER BY joined_year, member_id', ordered: true } },
+      { kind: 'core', concept: 'LAG · LEAD · running totals', ex: {
+        prompt: 'In joining order (year, ties by member_id), show each member’s <b>name, joined_year and the previous member’s joined_year</b> — <code>LAG</code>, NULL for the first row.',
+        sol: 'SELECT name, joined_year, LAG(joined_year) OVER (ORDER BY joined_year, member_id) AS prev_year FROM members ORDER BY joined_year, member_id', ordered: true } },
+      { kind: 'core', concept: 'LAG · LEAD · running totals', ex: {
+        prompt: 'For class 10’s attendance ordered by sessions (lowest first), show <b>member_id, sessions and the gap to the next-higher count</b> — <code>LEAD(sessions) - sessions</code>.',
+        sol: 'SELECT member_id, sessions, LEAD(sessions) OVER (ORDER BY sessions) - sessions AS gap FROM attendance WHERE class_id = 10 ORDER BY sessions', ordered: true } },
+      { kind: 'gen', concept: 'LAG · LEAD · running totals', count: 4, make: function (rng) {
+        var v = dp(rng, ['perMember', 'perClass', 'fees', 'headcount']);
+        if (v === 'perMember') return {
+          prompt: 'Every attendance record with a <b>running total of sessions within its member</b> (ordered by class_id) — member_id, class_id, sessions, running total.',
+          sol: 'SELECT member_id, class_id, sessions, SUM(sessions) OVER (PARTITION BY member_id ORDER BY class_id) AS running FROM attendance ORDER BY member_id, class_id', ordered: true };
+        if (v === 'perClass') return {
+          prompt: 'Every attendance record with a <b>running total of sessions within its class</b> (ordered by member_id) — member_id, class_id, sessions, running total.',
+          sol: 'SELECT member_id, class_id, sessions, SUM(sessions) OVER (PARTITION BY class_id ORDER BY member_id) AS running FROM attendance ORDER BY class_id, member_id', ordered: true };
+        if (v === 'fees') return {
+          prompt: 'Walk the members from <b>youngest to oldest</b> and show <b>name, age and the running total of monthly fees</b> accumulated so far.',
+          sol: 'SELECT name, age, SUM(monthly_fee) OVER (ORDER BY age, member_id) AS running FROM members ORDER BY age, member_id', ordered: true };
+        return {
+          prompt: 'Walk the members in <b>joining order</b> (year, ties by member_id) and show <b>name, joined_year and the running headcount</b> of the dojo at that point.',
+          sol: 'SELECT name, joined_year, COUNT(*) OVER (ORDER BY joined_year, member_id) AS headcount FROM members ORDER BY joined_year, member_id', ordered: true };
+      } },
+      { kind: 'gen', concept: 'LAG · LEAD · running totals', count: 3, make: function (rng) {
+        var fn = dp(rng, [['LAG', 'previous'], ['LEAD', 'next']]);
+        var src = dp(rng, ['age', 'year', 'attendance']);
+        if (src === 'age') return {
+          prompt: 'Ordered by <b>age</b> (youngest first), show each member’s <b>name, age, and the ' + fn[1] + ' member’s age</b> — <code>' + fn[0] + '</code>.',
+          sol: 'SELECT name, age, ' + fn[0] + '(age) OVER (ORDER BY age) AS neighbor_age FROM members ORDER BY age', ordered: true };
+        if (src === 'year') return {
+          // LEAD only: LAG(joined_year) would duplicate core #2 of this degree
+          prompt: 'In joining order (year, ties by member_id), show each member’s <b>name, joined_year, and the next member’s joining year</b> — <code>LEAD</code>.',
+          sol: 'SELECT name, joined_year, LEAD(joined_year) OVER (ORDER BY joined_year, member_id) AS neighbor_year FROM members ORDER BY joined_year, member_id', ordered: true };
+        return {
+          prompt: 'For every attendance record (ordered by member, then class) show <b>member_id, class_id, sessions and the ' + fn[1] + ' session count within that member</b> — <code>' + fn[0] + '</code> with <code>PARTITION BY</code>.',
+          sol: 'SELECT member_id, class_id, sessions, ' + fn[0] + '(sessions) OVER (PARTITION BY member_id ORDER BY class_id) AS neighbor FROM attendance ORDER BY member_id, class_id', ordered: true };
+      } },
+    ] },
+
+    /* ---------- degree 6 — capstone: CASE + combined techniques ---------- */
+    { degree: 6, entries: [
+      { kind: 'core', concept: 'capstone', ex: {
+        prompt: 'Find each belt’s <b>top attender</b>: a CTE of total sessions per member, <code>RANK()</code> within belt (highest total first), keep rank 1 — show <b>name, belt, total</b>.',
+        sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, m.belt, mt.total, RANK() OVER (PARTITION BY m.belt ORDER BY mt.total DESC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, belt, total FROM r WHERE rnk = 1' } },
+      { kind: 'core', concept: 'capstone', ex: {
+        prompt: 'Label each member <code>veteran</code> (joined before 2020) or <code>newcomer</code> with <code>CASE</code>, group by that label, and keep only labels whose <b>average fee beats the dojo-wide average</b> (subquery). Show <b>label, member count, average fee</b>.',
+        sol: "SELECT CASE WHEN joined_year < 2020 THEN 'veteran' ELSE 'newcomer' END AS status, COUNT(*) AS n, AVG(monthly_fee) AS avg_fee FROM members GROUP BY status HAVING AVG(monthly_fee) > (SELECT AVG(monthly_fee) FROM members)" } },
+      { kind: 'core', concept: 'capstone', ex: {
+        prompt: 'In joining order (year, ties by id), compare each member with the previous joiner: label the row <code>gap</code> if they joined <b>2+ years later</b>, else <code>steady</code> — <code>CASE</code> over <code>LAG</code>. Show name, joined_year, label.',
+        sol: "SELECT name, joined_year, CASE WHEN joined_year - LAG(joined_year) OVER (ORDER BY joined_year, member_id) >= 2 THEN 'gap' ELSE 'steady' END AS pace FROM members ORDER BY joined_year, member_id", ordered: true } },
+      { kind: 'core', concept: 'capstone', ex: {
+        prompt: 'One roster with a computed status: every member’s <b>name</b> plus <code>active</code> or <code>inactive</code> — a <code>CASE</code> over an <code>IN</code>-subquery on attendance.',
+        sol: "SELECT name, CASE WHEN member_id IN (SELECT member_id FROM attendance) THEN 'active' ELSE 'inactive' END AS status FROM members" } },
+      { kind: 'gen', concept: 'capstone', count: 3, make: function (rng) {
+        var v = dp(rng, ['age', 'fee', 'sessions']);
+        if (v === 'age') return {
+          prompt: 'Bucket members by age with <code>CASE</code> — <code>under 30</code> / <code>30s</code> / <code>40+</code> — inside a CTE, then show <b>each bracket and its member count</b>.',
+          sol: "WITH b AS (SELECT CASE WHEN age < 30 THEN 'under 30' WHEN age < 40 THEN '30s' ELSE '40+' END AS bracket FROM members) SELECT bracket, COUNT(*) AS n FROM b GROUP BY bracket" };
+        if (v === 'fee') return {
+          prompt: 'Bucket members by monthly fee with <code>CASE</code> — <code>basic</code> (≤50) / <code>standard</code> (≤75) / <code>premium</code> — inside a CTE, then show <b>each tier and its member count</b>.',
+          sol: "WITH b AS (SELECT CASE WHEN monthly_fee <= 50 THEN 'basic' WHEN monthly_fee <= 75 THEN 'standard' ELSE 'premium' END AS tier FROM members) SELECT tier, COUNT(*) AS n FROM b GROUP BY tier" };
+        return {
+          prompt: 'Chain it all: a CTE of total sessions per member, a <code>CASE</code> bucketing those totals — <code>light</code> (&lt;10) / <code>regular</code> (&lt;20) / <code>hardcore</code> — then <b>each bracket and its count</b>.',
+          sol: "WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), b AS (SELECT CASE WHEN total < 10 THEN 'light' WHEN total < 20 THEN 'regular' ELSE 'hardcore' END AS bracket FROM mt) SELECT bracket, COUNT(*) AS n FROM b GROUP BY bracket" };
+      } },
+      { kind: 'gen', concept: 'capstone', count: 3, make: function (rng) {
+        var v = dp(rng, ['classTop', 'beltLow', 'top2']);
+        if (v === 'classTop') return {
+          prompt: 'The <b>busiest class in each discipline</b>: CTE of totals per class, <code>RANK()</code> partitioned by discipline, keep rank 1 — show <b>class name, discipline, total</b>.',
+          sol: 'WITH ct AS (SELECT class_id, SUM(sessions) AS total FROM attendance GROUP BY class_id), r AS (SELECT c.name, c.discipline, ct.total, RANK() OVER (PARTITION BY c.discipline ORDER BY ct.total DESC) AS rnk FROM classes c INNER JOIN ct ON c.class_id = ct.class_id) SELECT name, discipline, total FROM r WHERE rnk = 1' };
+        if (v === 'beltLow') return {
+          prompt: 'Each belt’s <b>quietest attender</b>: CTE of totals per member, <code>RANK()</code> within belt (lowest total first), keep rank 1 — show <b>name, belt, total</b>.',
+          sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, m.belt, mt.total, RANK() OVER (PARTITION BY m.belt ORDER BY mt.total ASC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, belt, total FROM r WHERE rnk = 1' };
+        return {
+          prompt: 'The dojo’s <b>top two attenders overall</b>: CTE of totals per member, <code>RANK()</code> over all of them, keep rank ≤ 2 — show <b>name and total</b>.',
+          sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, mt.total, RANK() OVER (ORDER BY mt.total DESC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, total FROM r WHERE rnk <= 2' };
+      } },
+    ] },
+
+  ], coral: [
+
+    /* ---------- degree 7 — recursive CTEs + query optimization ---------- */
+    { degree: 7, entries: [
+      // -- recursive CTEs (executable SQL) --
+      { kind: 'core', concept: 'recursive CTEs', ex: {
+        prompt: 'Use a <b>recursive CTE</b> to generate the numbers <b>1 through 8</b> in a single column <code>n</code> — no table involved.',
+        sol: 'WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 8) SELECT n FROM seq', ordered: true } },
+      { kind: 'core', concept: 'recursive CTEs', ex: {
+        prompt: 'Build a <b>year timeline</b> with a recursive CTE — every year from the earliest to the latest <code>joined_year</code> in members — and next to each year show <b>how many members joined that year</b>. Columns: <code>y</code>, <code>joined</code>.',
+        sol: 'WITH RECURSIVE yrs(y) AS (SELECT (SELECT MIN(joined_year) FROM members) UNION ALL SELECT y + 1 FROM yrs WHERE y < (SELECT MAX(joined_year) FROM members)) SELECT y, (SELECT COUNT(*) FROM members WHERE joined_year = y) AS joined FROM yrs', ordered: true } },
+      { kind: 'core', concept: 'recursive CTEs', ex: {
+        prompt: 'Same recursive year timeline, but show the <b>cumulative dojo headcount</b> — total members who had joined by the end of each year. Columns: <code>y</code>, <code>total</code>.',
+        sol: 'WITH RECURSIVE yrs(y) AS (SELECT (SELECT MIN(joined_year) FROM members) UNION ALL SELECT y + 1 FROM yrs WHERE y < (SELECT MAX(joined_year) FROM members)) SELECT y, (SELECT COUNT(*) FROM members WHERE joined_year <= y) AS total FROM yrs', ordered: true } },
+      { kind: 'core', concept: 'recursive CTEs', ex: {
+        prompt: 'Recursively compute <b>powers of two</b>: rows <code>n</code> from 1 to 6 and <code>v</code> = 2ⁿ (2, 4, 8, …). Each row doubles the previous value.',
+        sol: 'WITH RECURSIVE p(n, v) AS (SELECT 1, 2 UNION ALL SELECT n + 1, v * 2 FROM p WHERE n < 6) SELECT n, v FROM p', ordered: true } },
+      { kind: 'gen', concept: 'recursive CTEs', count: 3, make: function (rng) {
+        var o = dp(rng, [
+          ['even', 'the <b>even numbers</b> from 2 up to 20', 'SELECT 2 UNION ALL SELECT n + 2 FROM s WHERE n < 20'],
+          ['odd', 'the <b>odd numbers</b> from 1 up to 19', 'SELECT 1 UNION ALL SELECT n + 2 FROM s WHERE n < 19'],
+          ['five', 'the <b>multiples of five</b> from 5 up to 50', 'SELECT 5 UNION ALL SELECT n + 5 FROM s WHERE n < 50'],
+          ['down', 'a <b>countdown</b> from 12 down to 1', 'SELECT 12 UNION ALL SELECT n - 1 FROM s WHERE n > 1']]);
+        return {
+          prompt: 'Use a <b>recursive CTE</b> to generate ' + o[1] + ' in a single column <code>n</code>.',
+          sol: 'WITH RECURSIVE s(n) AS (' + o[2] + ') SELECT n FROM s', ordered: true };
+      } },
+      { kind: 'gen', concept: 'recursive CTEs', count: 3, make: function (rng) {
+        var o = dp(rng, [
+          ['revenue', 'the <b>monthly-fee revenue from members who joined that year</b>', '(SELECT COALESCE(SUM(monthly_fee), 0) FROM members WHERE joined_year = y)'],
+          ['cumrev', 'the <b>cumulative monthly-fee revenue</b> from everyone who had joined by then', '(SELECT COALESCE(SUM(monthly_fee), 0) FROM members WHERE joined_year <= y)'],
+          ['oldest', 'the <b>age of the oldest member</b> who had joined by that year (NULL before anyone joined)', '(SELECT MAX(age) FROM members WHERE joined_year <= y)']]);
+        return {
+          prompt: 'Recursive year timeline (earliest to latest <code>joined_year</code>): for each year <code>y</code> show ' + o[1] + ' as <code>v</code>.',
+          sol: 'WITH RECURSIVE yrs(y) AS (SELECT (SELECT MIN(joined_year) FROM members) UNION ALL SELECT y + 1 FROM yrs WHERE y < (SELECT MAX(joined_year) FROM members)) SELECT y, ' + o[2] + ' AS v FROM yrs', ordered: true };
+      } },
+
+      // -- query optimization reasoning (MCQ) --
+      { kind: 'quiz', concept: 'query optimization', ex: {
+        prompt: 'You run <code>EXPLAIN QUERY PLAN SELECT name FROM members WHERE belt = \'blue\'</code>. There is no index on <code>belt</code>. What does the plan report?',
+        choices: [
+          '<code>SCAN members</code> — SQLite reads every row and checks the belt of each',
+          '<code>SEARCH members USING INDEX</code> — it jumps straight to the blue belts',
+          '<code>SEARCH members USING INTEGER PRIMARY KEY</code>',
+          'Nothing — <code>EXPLAIN QUERY PLAN</code> only works on writes'],
+        answer: 0,
+        hints: [
+          'There is no index on <code>belt</code>, so the engine has no shortcut to the matching rows.',
+          'Reading every row to test a condition is called a full table <i>scan</i>.'],
+        explain: 'With no index on <code>belt</code>, SQLite must read every row and test the condition — a full <b>SCAN</b>. An index would let it <code>SEARCH</code> straight to the matches. <code>SEARCH members USING INTEGER PRIMARY KEY</code> only happens when you filter on <code>member_id</code> (the rowid).' } },
+      { kind: 'quiz', concept: 'query optimization', ex: {
+        prompt: 'Same table, but now <code>EXPLAIN QUERY PLAN SELECT name FROM members WHERE member_id = 5</code>. <code>member_id</code> is the <code>INTEGER PRIMARY KEY</code>. What is different?',
+        choices: [
+          '<code>SEARCH members USING INTEGER PRIMARY KEY (rowid=?)</code> — it jumps directly to that one row',
+          '<code>SCAN members</code> — same as before, it still reads every row',
+          'It fails, because you cannot filter on a primary key',
+          '<code>USE TEMP B-TREE</code> — it sorts the table first'],
+        answer: 0,
+        hints: [
+          'An <code>INTEGER PRIMARY KEY</code> is the table’s built-in rowid index.',
+          'With that index the engine can jump to the row instead of reading them all.'],
+        explain: 'Because <code>member_id</code> is the <code>INTEGER PRIMARY KEY</code>, it is the table’s rowid — automatically indexed. SQLite does a <b>SEARCH … USING INTEGER PRIMARY KEY</b>, jumping straight to row 5 instead of scanning. This is exactly why lookups by primary key are fast and lookups by an unindexed column are not.' } },
+      { kind: 'quiz', concept: 'query optimization', ex: {
+        prompt: 'A report filters members by <code>belt</code> hundreds of times a day and it feels slow. Which change would most directly speed up <code>WHERE belt = ?</code>?',
+        choices: [
+          'Create an index on <code>members(belt)</code>',
+          'Add <code>LIMIT 1000</code> to the query',
+          'Rewrite <code>SELECT *</code> as <code>SELECT name</code>',
+          'Run <code>VACUUM</code> to defragment the file'],
+        answer: 0,
+        hints: [
+          'The plan currently shows a full <code>SCAN</code> — what removes a scan?',
+          'An index on the filtered column turns a SCAN into a SEARCH.'],
+        explain: 'An <b>index on <code>belt</code></b> lets SQLite <code>SEARCH</code> straight to the matching rows instead of scanning the whole table — the direct fix for a slow, frequently-run equality filter. <code>LIMIT</code> still scans until it fills the limit; trimming the SELECT list or <code>VACUUM</code> don’t change how rows are found.' } },
+      { kind: 'quiz', concept: 'query optimization', ex: {
+        prompt: '<code>EXPLAIN QUERY PLAN SELECT belt, COUNT(*) FROM members GROUP BY belt</code> shows two lines: <code>SCAN members</code> and <code>USE TEMP B-TREE FOR GROUP BY</code>. What is the temp B-tree for?',
+        choices: [
+          'To group the rows by belt — it builds a temporary sorted structure to collect each group',
+          'To store the final result permanently on disk',
+          'To create a real index on <code>belt</code> that stays after the query',
+          'It is an error — <code>GROUP BY</code> cannot use a B-tree'],
+        answer: 0,
+        hints: [
+          'There is no index on <code>belt</code>, so how does the engine gather rows of the same belt together?',
+          'It sorts them into a throwaway structure just for this query.'],
+        explain: 'Without an index on <code>belt</code>, SQLite has to gather same-belt rows together itself, so it builds a <b>temporary B-tree</b> to sort/group them for this one query, then discards it. An index on <code>belt</code> could let it skip that temp structure.' } },
+      { kind: 'quizgen', concept: 'query optimization', count: 6, make: function (rng) {
+        var t = dp(rng, ['pk', 'scan', 'join', 'order', 'index-col', 'covering']);
+        if (t === 'pk') {
+          var tbl = dp(rng, [['classes', 'class_id', '12'], ['members', 'member_id', '4']]);
+          return {
+            prompt: 'What plan does <code>SELECT * FROM ' + tbl[0] + ' WHERE ' + tbl[1] + ' = ' + tbl[2] + '</code> use? (<code>' + tbl[1] + '</code> is the <code>INTEGER PRIMARY KEY</code>.)',
+            choices: [
+              '<code>SEARCH ' + tbl[0] + ' USING INTEGER PRIMARY KEY</code> — a direct lookup',
+              '<code>SCAN ' + tbl[0] + '</code> — every row is read',
+              '<code>USE TEMP B-TREE</code> — the table is sorted first',
+              'It cannot run without an explicit index'],
+            answer: 0,
+            hints: ['Filtering on the <code>INTEGER PRIMARY KEY</code> uses the built-in rowid.', 'That means a direct SEARCH, not a full scan.'],
+            explain: 'Filtering on the <code>INTEGER PRIMARY KEY</code> uses the table’s rowid index, so the plan is a <b>SEARCH … USING INTEGER PRIMARY KEY</b> — a direct jump to the row.' };
+        }
+        if (t === 'scan') {
+          var col = dp(rng, [['age', 'age > 30'], ['monthly_fee', 'monthly_fee = 60'], ['joined_year', 'joined_year < 2020']]);
+          return {
+            prompt: 'There are no indexes on <code>members</code> except its primary key. What plan does <code>SELECT name FROM members WHERE ' + col[1] + '</code> use?',
+            choices: [
+              '<code>SCAN members</code> — no index on <code>' + col[0] + '</code>, so every row is tested',
+              '<code>SEARCH members USING INTEGER PRIMARY KEY</code>',
+              '<code>SEARCH members USING INDEX</code> on <code>' + col[0] + '</code>',
+              'The query is rejected for missing an index'],
+            answer: 0,
+            hints: ['Is there an index on <code>' + col[0] + '</code>?', 'No index on the filtered column means a full scan.'],
+            explain: 'There is no index on <code>' + col[0] + '</code>, so SQLite must read and test every row — a full <b>SCAN members</b>. Only the primary key <code>member_id</code> is indexed.' };
+        }
+        if (t === 'join') {
+          return {
+            prompt: 'For <code>SELECT m.name FROM members m JOIN attendance a ON a.member_id = m.member_id</code>, the plan is <code>SCAN a</code> then <code>SEARCH m USING INTEGER PRIMARY KEY</code>. Why that shape?',
+            choices: [
+              'It reads every attendance row once, and for each one jumps directly to the matching member by primary key',
+              'It reads every member and every attendance row — a full cross product',
+              'It sorts both tables into temp B-trees before matching',
+              'It only works because attendance has an index on member_id'],
+            answer: 0,
+            hints: ['Which table is scanned, and which is searched by primary key?', 'attendance has no index, but member_id in members is the rowid.'],
+            explain: 'SQLite scans the un-indexed <code>attendance</code> table once, and for each row does a fast <b>SEARCH</b> into <code>members</code> using its <code>INTEGER PRIMARY KEY</code>. The indexed side becomes the lookup; the un-indexed side is scanned.' };
+        }
+        if (t === 'order') {
+          var oc = dp(rng, ['age', 'monthly_fee', 'name']);
+          return {
+            prompt: '<code>EXPLAIN QUERY PLAN SELECT name FROM members ORDER BY ' + oc + '</code> shows <code>SCAN members</code> and <code>USE TEMP B-TREE FOR ORDER BY</code>. What is the temp B-tree doing?',
+            choices: [
+              'Sorting the rows by <code>' + oc + '</code> — there is no index to provide them already sorted',
+              'Permanently indexing <code>' + oc + '</code> for future queries',
+              'Filtering out rows that don’t match',
+              'Nothing — it is a warning that can be ignored'],
+            answer: 0,
+            hints: ['No index on <code>' + oc + '</code> means the rows don’t arrive in order.', 'The engine sorts them in a throwaway structure.'],
+            explain: 'With no index on <code>' + oc + '</code>, the rows aren’t naturally ordered, so SQLite sorts them into a <b>temporary B-tree</b> just to satisfy <code>ORDER BY</code>, then discards it. An index on <code>' + oc + '</code> could supply the order directly and skip the sort.' };
+        }
+        if (t === 'index-col') {
+          var q = dp(rng, [['instructor', 'classes', 'classes(instructor)'], ['discipline', 'classes', 'classes(discipline)'], ['belt', 'members', 'members(belt)']]);
+          return {
+            prompt: 'A query filters <code>' + q[1] + '</code> on <code>' + q[0] + '</code> constantly and shows a full <code>SCAN</code>. What single change removes the scan?',
+            choices: [
+              'Create an index on <code>' + q[2] + '</code>',
+              'Add <code>DISTINCT</code> to the SELECT',
+              'Wrap the query in a transaction',
+              'Replace the <code>WHERE</code> with <code>HAVING</code>'],
+            answer: 0,
+            hints: ['A SCAN means no index is being used for the filter.', 'Index the column you filter on.'],
+            explain: 'An index on <code>' + q[2] + '</code> lets SQLite <code>SEARCH</code> directly to the matching rows instead of scanning the whole table. <code>DISTINCT</code>, a transaction, and <code>HAVING</code> change what the query returns or how it’s grouped, not how rows are located.' };
+        }
+        // covering
+        return {
+          prompt: 'Which statement about <code>EXPLAIN QUERY PLAN</code> is correct?',
+          choices: [
+            'It shows how SQLite <i>intends</i> to run a query, without actually returning the query’s rows',
+            'It runs the query twice to measure the exact millisecond timing',
+            'It permanently changes the query to be faster',
+            'It only works on <code>INSERT</code>, <code>UPDATE</code> and <code>DELETE</code>'],
+          answer: 0,
+          hints: ['“Plan” = the strategy, decided before execution.', 'It reports SCAN/SEARCH steps, not the data or a stopwatch.'],
+          explain: '<code>EXPLAIN QUERY PLAN</code> reports the <b>strategy</b> SQLite will use — which tables it will SCAN or SEARCH and whether it needs a temp B-tree — without returning the actual result rows or timing them. It’s how you diagnose <i>why</i> a query is slow before changing anything.' };
+      } },
+    ] },
+
+    /* ---------- degree 8 — transactions & isolation (reasoning MCQ) ---------- */
+    { degree: 8, entries: [
+      { kind: 'quiz', concept: 'transactions', ex: {
+        prompt: 'A member pays for two months at once, written as two updates inside one transaction:<br><code>BEGIN; UPDATE members SET monthly_fee = 0 WHERE member_id = 1; UPDATE members SET monthly_fee = 0 WHERE member_id = 6;</code><br>The power cuts out <b>after the first UPDATE but before COMMIT</b>. When the database restarts, what is true?',
+        choices: [
+          'Neither fee is changed — an uncommitted transaction is rolled back on restart',
+          'Only member 1’s fee is changed; member 6’s is not',
+          'Both fees are changed',
+          'The members table is left locked and unusable'],
+        answer: 0,
+        hints: [
+          'The transaction never reached <code>COMMIT</code>.',
+          'Transactions are all-or-nothing — atomicity.'],
+        explain: 'A transaction is <b>atomic</b>: all of it applies, or none of it does. Because <code>COMMIT</code> was never reached, SQLite discards the whole transaction on restart and <b>neither</b> update survives. You can never be left with only half the work done.' } },
+      { kind: 'quiz', concept: 'transactions', ex: {
+        prompt: 'What is the point of wrapping several <code>UPDATE</code>s in <code>BEGIN … COMMIT</code> instead of running them one at a time?',
+        choices: [
+          'So the group is all-or-nothing — a failure partway through leaves the data as it was before <code>BEGIN</code>',
+          'So the updates run faster because SQLite skips writing to disk',
+          'So other users can edit the same rows at the same time',
+          'So the changes apply to every table automatically'],
+        answer: 0,
+        hints: [
+          'Think about what happens if the third of five updates fails.',
+          'The word is atomicity: all, or nothing.'],
+        explain: 'The reason to group writes in a transaction is <b>atomicity</b>: if anything fails partway, a <code>ROLLBACK</code> restores the exact state from before <code>BEGIN</code>, so the data is never left half-updated. It’s about correctness, not raw speed.' } },
+      { kind: 'quiz', concept: 'transactions', ex: {
+        prompt: 'Isolation levels. Transaction A has changed a member’s fee but has <b>not committed yet</b>. Transaction B reads that fee and sees the new, uncommitted value. A then rolls back. B acted on a value that never really existed. What is this anomaly called?',
+        choices: [
+          'A dirty read',
+          'A deadlock',
+          'A full table scan',
+          'A primary-key violation'],
+        answer: 0,
+        hints: [
+          'B read data that was never committed.',
+          'The reading of uncommitted changes has a specific name.'],
+        explain: 'Reading another transaction’s <b>uncommitted</b> changes is a <b>dirty read</b>. It’s prevented by the <code>READ COMMITTED</code> isolation level and above. (SQLite sidesteps it entirely: it serialises write transactions, so one transaction never sees another’s uncommitted work.)' } },
+      { kind: 'quiz', concept: 'transactions', ex: {
+        prompt: 'Which ordering of isolation levels goes from the <b>weakest</b> (fewest guarantees, most anomalies allowed) to the <b>strongest</b>?',
+        choices: [
+          'READ UNCOMMITTED → READ COMMITTED → REPEATABLE READ → SERIALIZABLE',
+          'SERIALIZABLE → REPEATABLE READ → READ COMMITTED → READ UNCOMMITTED',
+          'READ COMMITTED → READ UNCOMMITTED → SERIALIZABLE → REPEATABLE READ',
+          'They are all equally strong; the names are interchangeable'],
+        answer: 0,
+        hints: [
+          'The weakest one even allows dirty reads.',
+          'The strongest behaves as if transactions ran one after another.'],
+        explain: 'From weakest to strongest: <b>READ UNCOMMITTED</b> (allows dirty reads) → <b>READ COMMITTED</b> (no dirty reads) → <b>REPEATABLE READ</b> (re-reading a row gives the same value) → <b>SERIALIZABLE</b> (as if transactions ran one at a time). Each level forbids more anomalies than the last.' } },
+      { kind: 'quiz', concept: 'transactions', ex: {
+        prompt: 'In Tatami’s browser engine, a submission that contains <code>BEGIN; UPDATE …; COMMIT;</code> — three statements — has only its <b>first</b> statement executed, and every query runs on a fresh copy of the data. What does that mean for practising transactions here?',
+        choices: [
+          'You reason about what a transaction would do; you can’t observe a multi-statement transaction actually commit in this sandbox',
+          'Transactions are fully executed and their writes persist between exercises',
+          '<code>ROLLBACK</code> permanently deletes the affected rows',
+          'The engine runs all three statements but hides the output'],
+        answer: 0,
+        hints: [
+          'Only the first statement of a multi-statement submission runs.',
+          'And each run starts from a pristine copy — writes never persist.'],
+        explain: 'Because only the first statement runs and every run starts from a pristine copy of the dojo data, you can’t watch a real multi-statement transaction commit and persist here. That’s why these exercises are <b>reasoning-based</b> — the concepts (atomicity, isolation) are what matter, and they carry over to any real SQLite/Postgres database.' } },
+      { kind: 'quizgen', concept: 'transactions', count: 15, make: function (rng) {
+        var t = dp(rng, ['rollback', 'commit', 'atomicMid', 'savepoint', 'lostUpdate', 'whyTxn', 'crash', 'nonrepeat']);
+        if (t === 'rollback') {
+          var start = dp(rng, [60, 75, 90]); var delta = dp(rng, [10, 15, 20]);
+          return {
+            prompt: 'A member’s <code>monthly_fee</code> starts at <b>' + start + '</b>. Someone runs <code>BEGIN; UPDATE members SET monthly_fee = monthly_fee - ' + delta + ' WHERE …; ROLLBACK;</code>. After the ROLLBACK, what is the fee?',
+            choices: ['' + start + ' — ROLLBACK undoes the update', '' + (start - delta), '' + delta, '0 — the row is removed'],
+            answer: 0,
+            hints: ['<code>ROLLBACK</code> throws the transaction away.', 'The value returns to what it was before <code>BEGIN</code>.'],
+            explain: '<code>ROLLBACK</code> discards every change made since <code>BEGIN</code>, so the fee returns to its original <b>' + start + '</b>. The <code>- ' + delta + '</code> update is undone as if it never happened.' };
+        }
+        if (t === 'commit') {
+          var s2 = dp(rng, [60, 75, 90]); var d2 = dp(rng, [10, 15, 20]);
+          return {
+            prompt: 'A member’s <code>monthly_fee</code> starts at <b>' + s2 + '</b>. Someone runs <code>BEGIN; UPDATE members SET monthly_fee = monthly_fee + ' + d2 + ' WHERE …; COMMIT;</code>. After the COMMIT, what is the fee?',
+            choices: ['' + (s2 + d2) + ' — COMMIT makes the change permanent', '' + s2 + ' — COMMIT undoes it', '' + d2, 'It depends on the isolation level'],
+            answer: 0,
+            hints: ['<code>COMMIT</code> finalises the transaction’s changes.', 'The +' + d2 + ' now sticks.'],
+            explain: '<code>COMMIT</code> makes the transaction’s changes permanent, so the fee becomes <b>' + (s2 + d2) + '</b>. Once committed, only a new statement (not a restart or rollback) can change it back.' };
+        }
+        if (t === 'atomicMid') {
+          var n = dp(rng, [3, 4, 5]); var k = dp(rng, [2, 3]);
+          return {
+            prompt: 'A transaction makes <b>' + n + '</b> updates. The <b>' + k + 'th</b> one fails (a constraint violation) and the transaction is rolled back. How many of the ' + n + ' updates remain applied?',
+            choices: ['0 — a rolled-back transaction leaves none of its changes', '' + (k - 1) + ' — the ones before the failure', '' + n + ' — they were all attempted', '1 — only the first is kept'],
+            answer: 0,
+            hints: ['Atomicity: all or nothing.', 'A rollback erases the whole transaction, not just the failed step.'],
+            explain: 'Atomicity means the transaction is one unit: after a <code>ROLLBACK</code>, <b>none</b> of its ' + n + ' updates remain — not even the ones that succeeded before the failure. The data looks exactly as it did before <code>BEGIN</code>.' };
+        }
+        if (t === 'savepoint') {
+          return {
+            prompt: 'Inside a transaction you set <code>SAVEPOINT sp1</code>, make two changes, then run <code>ROLLBACK TO sp1</code>. What happens?',
+            choices: [
+              'The two changes after <code>sp1</code> are undone, but the transaction stays open and earlier work is kept',
+              'The whole transaction is rolled back and closed',
+              'The two changes are committed immediately',
+              'Nothing — <code>ROLLBACK TO</code> is not valid SQL'],
+            answer: 0,
+            hints: ['A savepoint is a partial marker inside a transaction.', 'Rolling back <i>to</i> it undoes only what came after it.'],
+            explain: 'A <b>savepoint</b> is a checkpoint within a transaction. <code>ROLLBACK TO sp1</code> undoes only the changes made after <code>sp1</code> and leaves the transaction open, so earlier work survives and you can continue. A plain <code>ROLLBACK</code> would discard everything.' };
+        }
+        if (t === 'lostUpdate') {
+          return {
+            prompt: 'Two staff both read a member’s fee of 60 at the same time. One writes 70 and commits; the other, still holding the old value, writes 65 and commits. The 70 is silently overwritten by 65. What is this called?',
+            choices: ['A lost update', 'A dirty read', 'A deadlock', 'A cascading delete'],
+            answer: 0,
+            hints: ['One committed change was overwritten as if it never happened.', 'The first writer’s update was “lost”.'],
+            explain: 'This is a <b>lost update</b>: two transactions read the same value and overwrite each other, so one committed change vanishes. Stronger isolation (or an atomic <code>UPDATE … SET fee = fee + x</code> instead of read-then-write) prevents it.' };
+        }
+        if (t === 'whyTxn') {
+          var scen = dp(rng, [
+            ['transferring credit from one member’s account to another', 'the debit and the credit'],
+            ['recording a payment and marking the invoice paid', 'the payment row and the invoice update'],
+            ['deleting a member and their attendance rows', 'the member delete and the attendance deletes']]);
+          return {
+            prompt: 'Why should ' + scen[0] + ' happen inside a single transaction?',
+            choices: [
+              'So ' + scen[1] + ' either both take effect or both don’t — never one without the other',
+              'So the operation runs on a background thread',
+              'So the rows are automatically indexed',
+              'So the changes are visible to other users before committing'],
+            answer: 0,
+            hints: ['What goes wrong if only half of it succeeds?', 'A transaction ties the steps into one all-or-nothing unit.'],
+            explain: 'Wrapping ' + scen[1] + ' in one transaction guarantees <b>atomicity</b>: a crash or error can never leave one half done without the other. That consistency — not speed — is the whole reason to use a transaction here.' };
+        }
+        if (t === 'crash') {
+          return {
+            prompt: 'A transaction with several updates is interrupted by a crash <b>before</b> <code>COMMIT</code>. On restart, what state is the database in?',
+            choices: [
+              'Exactly as it was before <code>BEGIN</code> — the incomplete transaction is discarded',
+              'Halfway through — whatever updates had run are kept',
+              'Corrupted and unreadable',
+              'Automatically re-run to completion'],
+            answer: 0,
+            hints: ['The transaction never committed.', 'Durability applies to committed work; uncommitted work is rolled back.'],
+            explain: 'Only <b>committed</b> transactions are durable. An interrupted, uncommitted transaction is rolled back on restart, leaving the database exactly as it was before <code>BEGIN</code> — never half-applied or corrupted.' };
+        }
+        // nonrepeat
+        return {
+          prompt: 'Transaction A reads a member’s fee twice. Between the two reads, transaction B updates that fee <b>and commits</b>. A now sees two different values in the same transaction. Which isolation level is designed to prevent this?',
+          choices: [
+            'REPEATABLE READ — a row re-read within a transaction returns the same value',
+            'READ UNCOMMITTED — it allows dirty reads',
+            'There is no level that prevents it',
+            'READ COMMITTED — it permits exactly this'],
+          answer: 0,
+          hints: ['The same row gave two different answers within one transaction.', 'The level’s name literally describes the fix.'],
+          explain: 'This anomaly is a <b>non-repeatable read</b>. <code>REPEATABLE READ</code> prevents it by guaranteeing that a row re-read within the same transaction returns the same value. <code>READ COMMITTED</code> still allows it, because it only blocks reading <i>uncommitted</i> data.' };
+      } },
+    ] },
+
+  ], red: [
+
+
+    /* ================= degree 9 — normalization & constraint design =================
+       Schema-shape exercises: the learner writes CREATE TABLE statements and is graded
+       on the tables / primary keys / foreign keys / CHECK / NOT NULL they define
+       (SQLEngine.introspect + gradeSchema), not on a query result set. Every prompt
+       names the exact tables and columns to build so grading is unambiguous. */
+    { degree: 9, entries: [
+
+      { kind: 'schema', concept: 'third normal form', ex: {
+        prompt: 'The dojo keeps members and their belts in one flat table. A belt’s <b>rank order</b> is the same for everyone wearing that belt, so it is copied onto every member row — a <b>transitive dependency</b> (3NF violation): change blue’s rank and you must edit many rows.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — one table</span>roster(member_id, name, belt, belt_rank)\n\n1  Kira   blue    3\n2  Sam    white   1\n6  Tariq  blue    <b>3</b>   ← blue’s rank repeated on every blue belt</div>' +
+          'Split into <b>3NF</b>. Create <code>belts(belt_id, belt, belt_rank)</code> — one row per belt — and <code>members(member_id, name, belt_id)</code> that links to it. Give each table a <b>PRIMARY KEY</b>, make <code>members.belt_id</code> a <b>FOREIGN KEY</b> to <code>belts</code>, and keep <code>belt</code>, <code>belt_rank</code> and <code>name</code> <b>NOT NULL</b>.',
+        sol: 'CREATE TABLE belts (belt_id INTEGER PRIMARY KEY, belt TEXT NOT NULL, belt_rank INTEGER NOT NULL);\nCREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL, belt_id INTEGER, FOREIGN KEY (belt_id) REFERENCES belts (belt_id));',
+        hints: ['The rank is a fact about the <i>belt</i>, not about the member — so it belongs in a belts table with one row per belt.',
+          'Create <code>belts</code> first, then reference its <code>belt_id</code> from <code>members</code> with a <code>FOREIGN KEY</code>.'],
+        explain: 'Because <code>belt_rank</code> depends on <code>belt</code> (a non-key column), not directly on the member key, storing it in <code>members</code> is a <b>3NF violation</b>. Moving it to a <code>belts</code> table makes each rank live in exactly one row; <code>members.belt_id</code> is a foreign key pointing at it. Now a rank change is a single-row update and can never disagree between two members.' } },
+
+      { kind: 'schema', concept: 'third normal form', ex: {
+        prompt: 'The class schedule stores the instructor’s own belt on every class they teach. That belt is a fact about the <b>instructor</b>, not the class, so it repeats across all of their classes.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — one table</span>schedule(class_id, class_name, instructor, instructor_belt)\n\n10  Morning Gi   Jonas Berg   black\n13  Wrestling    Jonas Berg   <b>black</b>   ← repeated for every class Jonas teaches</div>' +
+          'Normalize. Create <code>instructors(instructor_id, instructor, instructor_belt)</code> and <code>classes(class_id, class_name, instructor_id)</code>. Each table needs a <b>PRIMARY KEY</b>; <code>classes.instructor_id</code> is a <b>FOREIGN KEY</b> to <code>instructors</code>; <code>instructor</code> and <code>class_name</code> are <b>NOT NULL</b>.',
+        sol: 'CREATE TABLE instructors (instructor_id INTEGER PRIMARY KEY, instructor TEXT NOT NULL, instructor_belt TEXT);\nCREATE TABLE classes (class_id INTEGER PRIMARY KEY, class_name TEXT NOT NULL, instructor_id INTEGER, FOREIGN KEY (instructor_id) REFERENCES instructors (instructor_id));',
+        hints: ['One row per instructor holds their belt once; classes just point at the instructor.',
+          'Build <code>instructors</code>, then give <code>classes</code> an <code>instructor_id</code> <code>FOREIGN KEY</code>.'],
+        explain: 'The instructor’s belt is transitively dependent on the instructor, not the class — a 3NF violation. A dedicated <code>instructors</code> table stores it once; <code>classes</code> references the instructor by id. Promote someone and you update one row, not every class they run.' } },
+
+      { kind: 'schema', concept: 'first normal form', ex: {
+        prompt: 'Someone stored each fighter’s disciplines as a <b>comma-separated list</b> inside a single column — so a cell holds many values. That breaks <b>1NF</b> and makes "who trains BJJ?" impossible to answer with a normal filter.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — repeating group</span>fighters(member_id, name, disciplines)\n\n1  Kira   <b>BJJ,Judo</b>\n3  Noa    BJJ\n5  Mara   <b>Judo,Wrestling</b></div>' +
+          'Reach <b>1NF</b>: one value per cell. Keep <code>fighters(member_id, name)</code> and add <code>fighter_disciplines(member_id, discipline)</code> with <b>one row per fighter-discipline pair</b>. Give <code>fighter_disciplines</code> a <b>composite PRIMARY KEY</b> of <code>(member_id, discipline)</code>, make <code>member_id</code> a <b>FOREIGN KEY</b> to <code>fighters</code>, and keep <code>name</code> <b>NOT NULL</b>.',
+        sol: 'CREATE TABLE fighters (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE fighter_disciplines (member_id INTEGER, discipline TEXT, PRIMARY KEY (member_id, discipline), FOREIGN KEY (member_id) REFERENCES fighters (member_id));',
+        hints: ['A comma-separated cell is really many rows in disguise — give each value its own row.',
+          'The pair <code>(member_id, discipline)</code> is what’s unique, so make it the composite primary key.'],
+        explain: '1NF requires every cell to hold a single, atomic value. The list column becomes a child table with one row per (fighter, discipline) pair; that pair is the natural composite key. Now filtering, counting and joining on discipline all work, and adding a discipline is one <code>INSERT</code>.' } },
+
+      { kind: 'schema', concept: 'second normal form', ex: {
+        prompt: 'Attendance uses the pair <code>(member_id, class_id)</code> as its key, but it also stores the class’s <b>name</b> and <b>day</b> — which depend on <code>class_id</code> alone, not the whole key. That’s a <b>partial dependency</b> (2NF violation), repeated for every attendee of a class.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — partial dependency</span>attendance_flat(member_id, class_id, sessions, class_name, class_day)\n\n1  10  12  Morning Gi  Mon\n2  10   4  Morning Gi  <b>Mon</b>   ← class facts repeat per member\n8  10  25  Morning Gi  Mon</div>' +
+          'Reach <b>2NF</b>. Move the class facts into <code>classes(class_id, class_name, class_day)</code> and keep <code>attendance(member_id, class_id, sessions)</code>. Give <code>classes</code> a <b>PRIMARY KEY</b>, give <code>attendance</code> a <b>composite PRIMARY KEY</b> of <code>(member_id, class_id)</code>, and make <code>attendance.class_id</code> a <b>FOREIGN KEY</b> to <code>classes</code>. <code>class_name</code> is <b>NOT NULL</b>.',
+        sol: 'CREATE TABLE classes (class_id INTEGER PRIMARY KEY, class_name TEXT NOT NULL, class_day TEXT);\nCREATE TABLE attendance (member_id INTEGER, class_id INTEGER, sessions INTEGER, PRIMARY KEY (member_id, class_id), FOREIGN KEY (class_id) REFERENCES classes (class_id));',
+        hints: ['<code>class_name</code>/<code>class_day</code> depend only on <code>class_id</code> — half the key — so they belong in a classes table.',
+          '<code>attendance</code> keeps just <code>sessions</code> plus the two ids as a composite key.'],
+        explain: '2NF forbids a non-key column depending on only part of a composite key. <code>class_name</code> and <code>class_day</code> depend on <code>class_id</code> alone, so they move to <code>classes</code>; <code>attendance</code> keeps the (member, class) key and the one fact that truly depends on both — <code>sessions</code>.' } },
+
+      { kind: 'schema', concept: 'primary keys', ex: {
+        prompt: 'A payments table has <b>no primary key</b>, so nothing stops the same member’s month being inserted twice with different amounts — silent duplicates.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — no key</span>payments(member_id, month, amount)\n\n1  2024-01  60\n1  2024-01  <b>75</b>   ← duplicate month, contradictory amount, nothing rejects it</div>' +
+          'A member pays once per month, so the pair <code>(member_id, month)</code> is unique. Recreate <code>payments(member_id, month, amount)</code> with a <b>composite PRIMARY KEY</b> of <code>(member_id, month)</code> and a <b>CHECK</b> that <code>amount</code> is not negative.',
+        sol: 'CREATE TABLE payments (member_id INTEGER, month TEXT, amount INTEGER CHECK (amount >= 0), PRIMARY KEY (member_id, month));',
+        hints: ['What combination of columns must be unique for one row? Make that the primary key.',
+          'A composite key goes at the end: <code>PRIMARY KEY (member_id, month)</code>.'],
+        explain: 'Without a key a table will accept contradictory duplicates. The real-world uniqueness rule — one payment per member per month — becomes a composite <code>PRIMARY KEY (member_id, month)</code>, which the engine now enforces on every insert. The <code>CHECK</code> keeps amounts sane.' } },
+
+      { kind: 'schema', concept: 'primary keys', ex: {
+        prompt: 'The gyms table identifies rows only by <code>name</code>, which is neither declared unique nor guaranteed stable — two gyms can share a name, and renaming one orphans anything that referenced it.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — no stable key</span>gyms(name, city)\n\nTatami HQ   Rotterdam\nTatami HQ   <b>Utrecht</b>   ← same name, different gym — indistinguishable</div>' +
+          'Give it a stable <b>surrogate key</b>. Create <code>gyms(gym_id, name, city)</code> where <code>gym_id</code> is an <b>INTEGER PRIMARY KEY</b> and <code>name</code> is <b>NOT NULL</b>.',
+        sol: 'CREATE TABLE gyms (gym_id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);',
+        hints: ['A name is a poor identifier — it can repeat and it can change. Add a dedicated id column.',
+          '<code>gym_id INTEGER PRIMARY KEY</code> gives every row a stable, unique handle.'],
+        explain: 'A <b>surrogate key</b> — a synthetic <code>INTEGER PRIMARY KEY</code> — gives each row a permanent, unique identity independent of any business value that might repeat or change. Other tables can now reference a gym safely by <code>gym_id</code>.' } },
+
+      { kind: 'schema', concept: 'foreign keys', ex: {
+        prompt: 'These three tables exist but nothing <b>links</b> them: attendance can hold a <code>member_id</code> or <code>class_id</code> that no member or class ever had (a referential-integrity hole).' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — no links</span>members(member_id, name)\nclasses(class_id, name)\nattendance(member_id, class_id, sessions)   ← ids reference nothing enforced</div>' +
+          'Rebuild all three and wire them up. <code>members</code> and <code>classes</code> each get an <b>INTEGER PRIMARY KEY</b> and a <b>NOT NULL</b> <code>name</code>. <code>attendance</code> gets a <b>composite PRIMARY KEY</b> <code>(member_id, class_id)</code> and <b>two FOREIGN KEYS</b>: <code>member_id</code> → <code>members</code> and <code>class_id</code> → <code>classes</code>.',
+        sol: 'CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE classes (class_id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE attendance (member_id INTEGER, class_id INTEGER, sessions INTEGER, PRIMARY KEY (member_id, class_id), FOREIGN KEY (member_id) REFERENCES members (member_id), FOREIGN KEY (class_id) REFERENCES classes (class_id));',
+        hints: ['Each id in <code>attendance</code> should be forced to match a real parent row — that’s what a foreign key does.',
+          'A junction table like <code>attendance</code> typically has two foreign keys and a composite primary key.'],
+        explain: 'A <b>foreign key</b> makes the engine reject an attendance row whose <code>member_id</code> or <code>class_id</code> doesn’t exist in the parent table, guaranteeing referential integrity. <code>attendance</code> is a classic junction table: composite primary key across the two ids, one foreign key to each parent.' } },
+
+      { kind: 'schema', concept: 'check constraints', ex: {
+        prompt: 'The members table accepts any number for <code>age</code> and <code>monthly_fee</code> — including impossible ones like a negative age or fee — because nothing validates them on insert.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — no validation</span>members(member_id, name, age, monthly_fee)\n\n4  Liam   <b>-3</b>   50    ← negative age accepted\n7  Eva    45   <b>-10</b>   ← negative fee accepted</div>' +
+          'Add <b>CHECK</b> constraints. Recreate <code>members(member_id, name, age, monthly_fee)</code> with <code>member_id</code> as <b>INTEGER PRIMARY KEY</b>, <code>name</code> <b>NOT NULL</b>, a CHECK that <code>age &gt; 0</code>, and a CHECK that <code>monthly_fee &gt;= 0</code>.',
+        sol: 'CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL, age INTEGER CHECK (age > 0), monthly_fee INTEGER CHECK (monthly_fee >= 0));',
+        hints: ['A <code>CHECK (…)</code> after a column definition rejects any row that fails the test.',
+          'Age must be strictly positive; a fee may be zero (a comp membership) but never negative.'],
+        explain: 'A <b>CHECK</b> constraint validates data at write time, so garbage never enters the table. <code>CHECK (age > 0)</code> and <code>CHECK (monthly_fee >= 0)</code> encode real-world limits directly in the schema — the safest place, because every insert path is covered without extra application code.' } },
+
+      { kind: 'schema', concept: 'check constraints', ex: {
+        prompt: 'The <code>belt</code> column is free text, so typos and invented belts slip in — "blu", "Blue", "orange" — and every belt-based query silently misses them.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — no domain</span>members(member_id, name, belt)\n\n1  Kira   blue\n2  Sam    <b>whit</b>    ← typo, matches no filter\n9  Ash    <b>orange</b>  ← not a real dojo belt</div>' +
+          'Constrain <code>belt</code> to the seven real belts. Recreate <code>members(member_id, name, belt)</code> with <code>member_id</code> as <b>INTEGER PRIMARY KEY</b>, <code>name</code> <b>NOT NULL</b>, and a <b>CHECK</b> that <code>belt</code> is <code>IN</code> (<code>white, blue, purple, brown, black, coral, red</code>).',
+        sol: "CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL, belt TEXT CHECK (belt IN ('white', 'blue', 'purple', 'brown', 'black', 'coral', 'red')));",
+        hints: ['A <code>CHECK (belt IN (…))</code> lists exactly the values the column is allowed to hold.',
+          'Spell out all seven belts as quoted strings inside the <code>IN</code> list.'],
+        explain: 'A <b>CHECK … IN (…)</b> turns a column into an enumerated domain: the engine rejects any belt outside the list, so typos and invalid belts can never be stored. This keeps the data clean at the source rather than hoping every writer spells belts correctly.' } },
+
+      { kind: 'schema', concept: 'constraints', ex: {
+        prompt: 'Attendance rows can have a <b>NULL</b> or <b>negative</b> session count, which corrupts every total and average built on top of them.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — no constraints</span>attendance(member_id, class_id, sessions)\n\n1  10   12\n2  10   <b>NULL</b>   ← breaks SUM/AVG\n8  10   <b>-4</b>     ← negative sessions are impossible</div>' +
+          'Lock it down. Recreate <code>attendance(member_id, class_id, sessions)</code> with a <b>composite PRIMARY KEY</b> <code>(member_id, class_id)</code>, and make <code>sessions</code> <b>NOT NULL</b> with a <b>CHECK</b> that it is <code>&gt;= 0</code>.',
+        sol: 'CREATE TABLE attendance (member_id INTEGER, class_id INTEGER, sessions INTEGER NOT NULL CHECK (sessions >= 0), PRIMARY KEY (member_id, class_id));',
+        hints: ['Two guards on <code>sessions</code>: it can’t be missing (<code>NOT NULL</code>) and it can’t be negative (<code>CHECK</code>).',
+          'You can stack them: <code>sessions INTEGER NOT NULL CHECK (sessions >= 0)</code>.'],
+        explain: '<b>NOT NULL</b> and <b>CHECK</b> combine to guarantee every <code>sessions</code> value is present and non-negative, so aggregates are always trustworthy. The composite primary key additionally stops the same member being logged twice for one class.' } },
+
+      { kind: 'schema', concept: 'check constraints', ex: {
+        prompt: 'Class capacity is stored with no bounds, so a class can be created with a capacity of 0 (nobody can book) or 900 (bigger than the mat).' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — unbounded</span>classes(class_id, name, capacity)\n\n10  Morning Gi   <b>0</b>\n12  Judo Basics  <b>900</b></div>' +
+          'Recreate <code>classes(class_id, name, capacity)</code> with <code>class_id</code> as <b>INTEGER PRIMARY KEY</b>, <code>name</code> <b>NOT NULL</b>, and a <b>CHECK</b> that <code>capacity</code> is <code>BETWEEN 1 AND 40</code>.',
+        sol: 'CREATE TABLE classes (class_id INTEGER PRIMARY KEY, name TEXT NOT NULL, capacity INTEGER CHECK (capacity BETWEEN 1 AND 40));',
+        hints: ['A range check reads naturally: <code>CHECK (capacity BETWEEN 1 AND 40)</code>.',
+          'Capacity must be at least 1 and no more than the mat holds.'],
+        explain: 'A <b>range CHECK</b> (<code>BETWEEN 1 AND 40</code>) rejects both a useless zero capacity and an impossible oversized one. Encoding the business limit in the schema means no application bug can ever slip an out-of-range class past it.' } },
+
+      { kind: 'schema', concept: 'combined redesign', ex: {
+        prompt: 'This schedule table has two problems at once: the instructor’s belt <b>repeats</b> per class (3NF), and that belt is unvalidated free text.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — mixed issues</span>schedule(class_id, class_name, day, instructor, instructor_belt)\n\n10  Morning Gi  Mon  Jonas Berg  black\n13  Wrestling   Thu  Jonas Berg  <b>black</b>   ← repeats; also free-text belt</div>' +
+          'Fix both. Create <code>instructors(instructor_id, instructor, instructor_belt)</code> with <code>instructor</code> <b>NOT NULL</b> and a <b>CHECK</b> that <code>instructor_belt</code> is <code>IN</code> (<code>white, blue, purple, brown, black, coral, red</code>). Then <code>classes(class_id, class_name, day, instructor_id)</code> with <code>class_name</code> <b>NOT NULL</b> and <code>instructor_id</code> a <b>FOREIGN KEY</b> to <code>instructors</code>. Both tables get an <b>INTEGER PRIMARY KEY</b>.',
+        sol: "CREATE TABLE instructors (instructor_id INTEGER PRIMARY KEY, instructor TEXT NOT NULL, instructor_belt TEXT CHECK (instructor_belt IN ('white', 'blue', 'purple', 'brown', 'black', 'coral', 'red')));\nCREATE TABLE classes (class_id INTEGER PRIMARY KEY, class_name TEXT NOT NULL, day TEXT, instructor_id INTEGER, FOREIGN KEY (instructor_id) REFERENCES instructors (instructor_id));",
+        hints: ['Deal with the repetition first: one <code>instructors</code> row per instructor, belt stored once.',
+          'Then add the domain <code>CHECK</code> on <code>instructor_belt</code> and the <code>FOREIGN KEY</code> from <code>classes</code>.'],
+        explain: 'The capstone of degree 9: a single flat table hiding both a <b>3NF violation</b> (instructor belt depends on the instructor) and a <b>domain problem</b> (belt is unvalidated). Splitting out <code>instructors</code> removes the repetition, the <code>CHECK … IN</code> guards the belt values, and the <code>FOREIGN KEY</code> keeps every class tied to a real instructor.' } },
+
+      /* ---- generators fill the rest of degree 9 ---- */
+
+      // single-table CHECK / NOT NULL design
+      { kind: 'schemagen', concept: 'check constraints', count: 6, make: function (rng) {
+        var o = dp(rng, [
+          ['lockers', 'locker_id', 'locker_no', 'INTEGER', 'locker_no > 0', 'a locker number that must be positive'],
+          ['gradings', 'grading_id', 'score', 'INTEGER', 'score BETWEEN 0 AND 100', 'a score that must fall between 0 and 100'],
+          ['memberships', 'membership_id', 'months', 'INTEGER', 'months >= 1', 'a term length of at least one month'],
+          ['tournaments', 'tournament_id', 'entry_fee', 'INTEGER', 'entry_fee >= 0', 'an entry fee that can never be negative'],
+          ['weighins', 'weighin_id', 'weight_kg', 'REAL', 'weight_kg > 0', 'a bodyweight in kg that must be positive'],
+          ['belts_earned', 'award_id', 'belt_rank', 'INTEGER', 'belt_rank BETWEEN 1 AND 7', 'a belt rank from 1 (white) to 7 (red)'],
+          ['drills', 'drill_id', 'reps', 'INTEGER', 'reps > 0', 'a repetition count that must be positive'],
+          ['lessons', 'lesson_id', 'minutes', 'INTEGER', 'minutes BETWEEN 15 AND 180', 'a lesson length between 15 and 180 minutes']]);
+        return {
+          prompt: 'Design a small table <code>' + o[0] + '(' + o[1] + ', label, ' + o[2] + ')</code> that stores ' + o[5] + '. Make <code>' + o[1] + '</code> an <b>INTEGER PRIMARY KEY</b>, <code>label</code> <b>NOT NULL</b>, and add a <b>CHECK</b> so that <code>' + o[4] + '</code>.',
+          sol: 'CREATE TABLE ' + o[0] + ' (' + o[1] + ' INTEGER PRIMARY KEY, label TEXT NOT NULL, ' + o[2] + ' ' + o[3] + ' CHECK (' + o[4] + '));',
+          hints: ['Put the <code>CHECK (' + o[4] + ')</code> right after the <code>' + o[2] + '</code> column.',
+            'Remember the <b>INTEGER PRIMARY KEY</b> on <code>' + o[1] + '</code> and <b>NOT NULL</b> on <code>label</code>.'],
+          explain: 'A single-column <b>CHECK</b> keeps <code>' + o[2] + '</code> inside its valid range at insert time, and the primary key + NOT NULL give the table a stable identity and a required label. Constraints like these are the cheapest, most reliable data-quality guard you have.'
+        };
+      } },
+
+      // extract a lookup / parent table and link with a FOREIGN KEY (3NF split)
+      { kind: 'schemagen', concept: 'foreign keys', count: 6, make: function (rng) {
+        var o = dp(rng, [
+          ['signups', 'signup_id', 'disciplines', 'discipline_id', 'discipline', 'each signup names a discipline (BJJ, Judo…) that should live in its own table'],
+          ['bookings', 'booking_id', 'rooms', 'room_id', 'room', 'each booking names a room whose details should not repeat'],
+          ['orders', 'order_id', 'products', 'product_id', 'product', 'each order names a product that belongs in a product table'],
+          ['entries', 'entry_id', 'events', 'event_id', 'event', 'each entry names an event that should be defined once'],
+          ['invoices', 'invoice_id', 'plans', 'plan_id', 'plan', 'each invoice names a membership plan held in its own table'],
+          ['visits', 'visit_id', 'venues', 'venue_id', 'venue', 'each visit names a venue that should be stored once'],
+          ['tickets', 'ticket_id', 'seminars', 'seminar_id', 'seminar', 'each ticket names a seminar defined in its own table'],
+          ['loans', 'loan_id', 'gear', 'gear_id', 'item', 'each loan names a gear item that belongs in a gear table']]);
+        return {
+          prompt: 'A <code>' + o[0] + '</code> table repeats ' + o[5] + '. Split it: create a parent <code>' + o[2] + '(' + o[3] + ', ' + o[4] + ')</code> — one row per ' + o[4] + ', <code>' + o[3] + '</code> is the <b>INTEGER PRIMARY KEY</b>, <code>' + o[4] + '</code> is <b>NOT NULL</b> — and a child <code>' + o[0] + '(' + o[1] + ', ' + o[3] + ')</code> where <code>' + o[1] + '</code> is the <b>INTEGER PRIMARY KEY</b> and <code>' + o[3] + '</code> is a <b>FOREIGN KEY</b> to <code>' + o[2] + '</code>.',
+          sol: 'CREATE TABLE ' + o[2] + ' (' + o[3] + ' INTEGER PRIMARY KEY, ' + o[4] + ' TEXT NOT NULL);\nCREATE TABLE ' + o[0] + ' (' + o[1] + ' INTEGER PRIMARY KEY, ' + o[3] + ' INTEGER, FOREIGN KEY (' + o[3] + ') REFERENCES ' + o[2] + ' (' + o[3] + '));',
+          hints: ['Create the parent <code>' + o[2] + '</code> first so the child can reference it.',
+            'The child’s <code>' + o[3] + '</code> is a <code>FOREIGN KEY</code> pointing at <code>' + o[2] + '(' + o[3] + ')</code>.'],
+          explain: 'Repeating a ' + o[4] + '’s details on every <code>' + o[0] + '</code> row is a normalization smell. A parent <code>' + o[2] + '</code> table stores each ' + o[4] + ' once; the child links to it by <code>' + o[3] + '</code> through a foreign key, so the detail lives in exactly one place and stays consistent.'
+        };
+      } },
+
+      // junction (M:N) table with composite PK + two FKs
+      { kind: 'schemagen', concept: 'primary keys', count: 6, make: function (rng) {
+        var o = dp(rng, [
+          ['students', 'student_id', 'courses', 'course_id', 'enrollments', 'students enrol in many courses and each course has many students'],
+          ['members', 'member_id', 'tournaments', 'tournament_id', 'tournament_entries', 'members enter many tournaments and each has many entrants'],
+          ['fighters', 'fighter_id', 'techniques', 'technique_id', 'techniques_drilled', 'fighters drill many techniques and each is drilled by many fighters'],
+          ['coaches', 'coach_id', 'classes', 'class_id', 'coaching_assignments', 'coaches run many classes and a class can have several coaches'],
+          ['players', 'player_id', 'teams', 'team_id', 'team_memberships', 'players belong to many teams over time and teams have many players'],
+          ['members', 'member_id', 'seminars', 'seminar_id', 'seminar_signups', 'members sign up for many seminars and each seminar has many members'],
+          ['athletes', 'athlete_id', 'sponsors', 'sponsor_id', 'sponsorships', 'athletes have many sponsors and sponsors back many athletes']]);
+        return {
+          prompt: 'Model a <b>many-to-many</b> relationship: ' + o[5] + '. You are given <code>' + o[0] + '(' + o[1] + ', name)</code> and <code>' + o[2] + '(' + o[3] + ', name)</code> — create both (each with an <b>INTEGER PRIMARY KEY</b> and a <b>NOT NULL</b> <code>name</code>) — then a junction table <code>' + o[4] + '(' + o[1] + ', ' + o[3] + ')</code> with a <b>composite PRIMARY KEY</b> of both ids and a <b>FOREIGN KEY</b> from each id to its parent.',
+          sol: 'CREATE TABLE ' + o[0] + ' (' + o[1] + ' INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE ' + o[2] + ' (' + o[3] + ' INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE ' + o[4] + ' (' + o[1] + ' INTEGER, ' + o[3] + ' INTEGER, PRIMARY KEY (' + o[1] + ', ' + o[3] + '), FOREIGN KEY (' + o[1] + ') REFERENCES ' + o[0] + ' (' + o[1] + '), FOREIGN KEY (' + o[3] + ') REFERENCES ' + o[2] + ' (' + o[3] + '));',
+          hints: ['A many-to-many always needs a third table — the junction — with one row per pairing.',
+            'Its primary key is the two foreign keys together: <code>PRIMARY KEY (' + o[1] + ', ' + o[3] + ')</code>.'],
+          explain: 'A relational schema can’t store a many-to-many directly; it needs a <b>junction table</b>. <code>' + o[4] + '</code> holds one row per pairing, its composite primary key stops the same pair being recorded twice, and its two foreign keys keep both sides pointing at real rows.'
+        };
+      } },
+    ] },
+
+    /* ================= degree 10 — capstone: schema critique =================
+       Two exercise types working together: reasoning MCQs that ask the learner to
+       DIAGNOSE a flaw that only sample data reveals, and schema-shape exercises that
+       ask them to WRITE the corrected design. Graded by choice (mcq) or structure
+       (schema) — both slot into the same solve / hint / reveal flow. */
+    { degree: 10, entries: [
+
+      { kind: 'quiz', concept: 'overloaded columns', ex: {
+        prompt: 'The dojo logs attendance in one table. Read the <code>sessions</code> column carefully across these rows:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — attendance</span>member_id  class_id  sessions\n1          10        12      ← 12 classes attended\n4          13         1      ← 1 class attended\n6          13         <b>1</b>      ← but here “1” is a bought 1-visit drop-in pass\n8          10        25</div>' +
+          'Some rows count <b>classes attended</b>; others count a <b>purchased visit-pass quantity</b>. The same column means two different things depending on the row. What is the real flaw, and the right fix?',
+        choices: [
+          'The <code>sessions</code> column is <b>overloaded</b> — it encodes two unrelated facts. Separate them: keep <code>sessions</code> for classes attended and record passes elsewhere (a <code>passes</code> table, or a <code>kind</code> column that distinguishes them).',
+          'Nothing is wrong — one integer column can safely mean different things per row as long as each number is individually correct.',
+          'Add a <code>CHECK (sessions > 0)</code> constraint; that resolves the ambiguity.',
+          'Add an index on <code>sessions</code> so the two meanings can be told apart quickly.'],
+        answer: 0,
+        hints: ['Ask yourself: from the schema alone, can you tell what a given <code>sessions</code> value <i>means</i>?',
+          'A constraint or an index changes how a column is validated or searched — neither can separate two meanings packed into one column.'],
+        explain: 'This is an <b>overloaded column</b>: <code>sessions</code> carries two distinct facts, so no query can safely aggregate it and no reader can trust it without out-of-band knowledge. The cure is to give each fact its own home — a separate table or an explicit <code>kind</code> discriminator. A <code>CHECK</code> or index constrains or speeds a column but can never resolve a <i>semantic</i> ambiguity.' } },
+
+      { kind: 'quiz', concept: 'overloaded columns', ex: {
+        prompt: 'A <code>notes</code> table stores a <code>value</code> column whose meaning depends on the row’s <code>kind</code>:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — measurements</span>member_id  kind      value\n1          height    178     ← centimetres\n1          weight     72     ← kilograms\n3          height    <b>1.7</b>     ← metres, not cm!\n5          resting_hr 58     ← beats per minute</div>' +
+          'Even within one <code>kind</code> the <b>unit</b> isn’t fixed (height is cm on one row, metres on another). What is the strongest design fix?',
+        choices: [
+          'Store each measurement type in its own well-typed column (or table) with a fixed, documented unit — so a value’s meaning and unit are unambiguous.',
+          'Add a <code>CHECK (value > 0)</code> and trust data entry to use consistent units.',
+          'Convert everything to text so any format can be stored.',
+          'Leave it — a generic key/value table is always the most flexible design.'],
+        answer: 0,
+        hints: ['The bug isn’t a bad number — it’s that the same column mixes units and quantities with no fixed meaning.',
+          'Flexibility that costs you a reliable unit is a false economy for measurements.'],
+        explain: 'A generic <b>entity-attribute-value</b> column can’t guarantee a consistent unit or type, so <code>1.7</code> and <code>178</code> silently mean the same height. Giving each measurement a dedicated, well-typed column (or table) with one fixed unit makes every value self-describing and comparable. Generic key/value stores trade away exactly the guarantees a schema exists to provide.' } },
+
+      { kind: 'quiz', concept: 'update anomaly', ex: {
+        prompt: 'A denormalized table repeats each instructor’s phone number on every class they teach:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — schedule</span>class_id  instructor   phone\n10        Jonas Berg   555-0101\n13        Jonas Berg   <b>555-0199</b>   ← same instructor, different phone\n11        Noa Park     555-0102</div>' +
+          'Jonas changed his number, but only one of his rows was updated. What is this class of problem called, and what prevents it?',
+        choices: [
+          'An <b>update anomaly</b> — the duplicated fact got out of sync. Normalizing (one instructors row per instructor) stores the phone once so it can’t disagree.',
+          'A <b>deadlock</b> — two transactions blocked each other during the update.',
+          'A <b>dirty read</b> — someone read the phone before it was committed.',
+          'Nothing — having two phone numbers for one instructor is fine.'],
+        answer: 0,
+        hints: ['The two rows now disagree about one real-world fact. What do we call redundancy that drifts apart on update?',
+          'Deadlocks and dirty reads are concurrency issues — this is a structural (normalization) issue.'],
+        explain: 'Storing the phone on every class row is redundant, so an update that misses a copy leaves the data contradictory — an <b>update anomaly</b>. The structural cure is normalization: an <code>instructors</code> table holds each phone exactly once, so there is no second copy to fall out of sync.' } },
+
+      { kind: 'quiz', concept: 'insertion anomaly', ex: {
+        prompt: 'Classes and their attendance are crammed into one table, so a class can only exist once someone attends it:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — one flat table</span>class_id  class_name    member_id  sessions\n10        Morning Gi    1          12\n10        Morning Gi    8          25\n14        <b>New Kids Class</b>   <b>NULL</b>       <b>NULL</b>   ← a class with no attendees yet can’t be stored cleanly</div>' +
+          'You want to add a brand-new class that nobody has attended yet, but every column about attendance would be NULL. What is this, and the fix?',
+        choices: [
+          'An <b>insertion anomaly</b> — you can’t record a class independently of attendance. Split classes and attendance into separate tables so a class can exist with zero attendees.',
+          'A <b>lost update</b> — two writers overwrote each other.',
+          'A <b>non-repeatable read</b> — the class count changed mid-transaction.',
+          'It’s fine — just store NULLs until someone attends.'],
+        answer: 0,
+        hints: ['You’re unable to record one entity (a class) because the table forces facts about another (attendance).',
+          'Two independent things — classes and attendance — deserve two tables.'],
+        explain: 'When a table forces you to invent or NULL-pad unrelated data just to insert one real entity, that’s an <b>insertion anomaly</b>. Separating <code>classes</code> from <code>attendance</code> lets a class exist on its own; attendance rows are added later, referencing the class by id.' } },
+
+      { kind: 'quiz', concept: 'deletion anomaly', ex: {
+        prompt: 'Members and their (single) emergency contact are stored together, and a contact’s details exist <i>only</i> because a member references them:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — one flat table</span>member_id  name   contact_name  contact_phone\n1          Kira   Dr. Vos       555-7001\n5          Mara   <b>Dr. Vos</b>       <b>555-7001</b>   ← same clinic as Kira’s contact</div>' +
+          'If Kira leaves and her row is deleted, and she were the only member using Dr. Vos, the clinic’s phone number vanishes from the database entirely. What is this?',
+        choices: [
+          'A <b>deletion anomaly</b> — removing one entity destroys facts about another. A separate <code>contacts</code> table preserves the contact independently of any one member.',
+          'A <b>phantom read</b> — a new contact row appeared mid-query.',
+          'A <b>rollback</b> — the delete was undone automatically.',
+          'Expected behaviour — deleting a member should always delete their contact’s data too.'],
+        answer: 0,
+        hints: ['Deleting one real-world thing (a member) also wipes an unrelated fact (a contact’s number).',
+          'If a fact can only survive while some other row references it, it needs its own table.'],
+        explain: 'A <b>deletion anomaly</b>: because the contact’s details live only inside member rows, deleting the last member who references them erases the contact too. Storing contacts in their own table (referenced by a foreign key) keeps that fact alive regardless of which members come and go.' } },
+
+      { kind: 'quiz', concept: 'normal forms', ex: {
+        prompt: 'Look at where each non-key fact really lives:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — orders</span>order_id  product   product_category  qty\n1         Gi        Apparel           2\n2         Gi        <b>Apparel</b>           1   ← category repeats, determined by product\n3         Mouthguard Protection        3</div>' +
+          '<code>product_category</code> depends on <code>product</code>, which is a non-key column — not on the primary key <code>order_id</code>. Which normal form does this violate, and how is it fixed?',
+        choices: [
+          '<b>3NF</b> — a transitive dependency (key → product → category). Move category into a <code>products</code> table keyed by product.',
+          '<b>1NF</b> — a column holds multiple values.',
+          '<b>2NF</b> — a partial dependency on part of a composite key.',
+          'None — the table is already fully normalized.'],
+        answer: 0,
+        hints: ['The primary key here is a single column (<code>order_id</code>), so it’s not a partial-key (2NF) problem.',
+          'A non-key column determining another non-key column is the signature of a 3NF violation.'],
+        explain: 'The chain <code>order_id → product → product_category</code> is a <b>transitive dependency</b>: a non-key column (<code>product</code>) determines another non-key column (<code>product_category</code>). That’s the classic <b>3NF</b> violation, fixed by moving category into a <code>products</code> table where it depends directly on the product key.' } },
+
+      { kind: 'quiz', concept: 'null overloading', ex: {
+        prompt: 'A <code>discount_pct</code> column uses one value to mean several different things:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — memberships</span>member_id  discount_pct\n1          10        ← 10% discount\n2          0         ← no discount? or free (100%)? or not-yet-decided?\n5          <b>NULL</b>      ← unknown, or “doesn’t apply”, or “staff, always free”?</div>' +
+          'The same <code>0</code> / <code>NULL</code> is being read as “none”, “not applicable”, and “unknown” by different code. What’s the cleanest fix?',
+        choices: [
+          'Separate the concepts: a real numeric <code>discount_pct</code> for actual discounts, plus an explicit status/flag (e.g. a <code>discount_status</code> column or lookup) so “none”, “n/a” and “unknown” are distinct, documented values.',
+          'Always use <code>NULL</code> for every special case; it’s the universal “no value”.',
+          'Use <code>-1</code> for all the special meanings and let each query interpret it.',
+          'Nothing — <code>NULL</code> already means whatever the reader needs it to mean.'],
+        answer: 0,
+        hints: ['One magic value standing in for three different meanings is the problem, not the solution.',
+          'When a column mixes a measurement with several statuses, give the status its own explicit representation.'],
+        explain: 'Overloading <code>NULL</code>/<code>0</code> to mean “none”, “not applicable” and “unknown” at once makes every read ambiguous. The fix is to model the states explicitly — a status column or lookup table — so each meaning is a distinct, self-documenting value and <code>discount_pct</code> can hold an honest number.' } },
+
+      { kind: 'quiz', concept: 'surrogate vs natural keys', ex: {
+        prompt: 'A table uses the member’s email as its <b>primary key</b>. Then this happens:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — members (PK = email)</span>email                 name\nkira@dojo.nl          Kira Tan\n<b>kira@dojo.nl</b>  → changes to  kira.tan@dojo.nl   ← every table referencing the old email now dangles</div>' +
+          'Kira changes her email. Why is emailing-as-primary-key a problem, and what’s the standard fix?',
+        choices: [
+          'A natural key that can <b>change</b> forces cascading updates everywhere it’s referenced. Use a stable surrogate <code>member_id INTEGER PRIMARY KEY</code> and keep email as an ordinary (optionally UNIQUE) column.',
+          'Emails are always unique, so they’re the perfect permanent key — nothing needs changing.',
+          'Add a second primary key so the table has two.',
+          'Store the email in uppercase to make it stable.'],
+        answer: 0,
+        hints: ['A primary key should be stable for the life of the row. Is an email address stable?',
+          'The usual answer to “this natural key changes” is a synthetic, never-changing id.'],
+        explain: 'A <b>natural key</b> like email can change, and because a primary key is referenced by foreign keys everywhere, a change forces error-prone cascading updates. A <b>surrogate key</b> (<code>member_id INTEGER PRIMARY KEY</code>) never changes, so references stay valid; the email remains a normal column you can update freely.' } },
+
+      { kind: 'quiz', concept: 'mixed granularity', ex: {
+        prompt: 'One <code>amount</code> column mixes rows recorded at different <b>granularities</b>:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — ledger</span>member_id  period    amount\n1          2024-01   60      ← one month\n1          <b>2024-Q1</b>   <b>180</b>     ← a whole quarter, same column\n5          2024      <b>720</b>     ← a whole year!</div>' +
+          'Summing <code>amount</code> would double-count, because monthly, quarterly and yearly rows are mixed together. What’s the core issue?',
+        choices: [
+          'Rows of different <b>time granularity</b> are stored in one column with no way to tell them apart, so aggregates are meaningless. Pick one grain (e.g. always monthly) or add an explicit <code>period_type</code> to separate them.',
+          'The <code>amount</code> values are simply wrong and should be re-entered.',
+          'It needs an index on <code>period</code> to sum correctly.',
+          'It’s fine — <code>SUM(amount)</code> will still give a useful total.'],
+        answer: 0,
+        hints: ['Ask whether <code>SUM(amount)</code> even means anything when rows cover a month, a quarter and a year.',
+          'Either standardize the grain, or label it explicitly — don’t leave it implicit.'],
+        explain: 'Mixing granularities in one column makes aggregation nonsense — a monthly 60 and a yearly 720 can’t simply be added. The fix is to commit to a single grain, or add a <code>period_type</code> discriminator so queries can filter to one consistent level before summing.' } },
+
+      { kind: 'quiz', concept: 'derived data', ex: {
+        prompt: 'A table stores both the parts and a <b>pre-computed total</b> that has drifted out of sync:' +
+          '<div class="mcq-scn"><span class="scn-lbl">sample data — invoices</span>invoice_id  base_fee  addon_fee  total\n1           60        10         70\n2           75        10         <b>70</b>   ← should be 85; total wasn’t recomputed</div>' +
+          'The stored <code>total</code> disagrees with <code>base_fee + addon_fee</code>. What is the safest general design stance here?',
+        choices: [
+          'Don’t store data you can <b>derive</b>. Compute <code>total</code> on read (a view or query) — or, if stored for speed, keep it in sync with a constraint/trigger — so it can never contradict its inputs.',
+          'Always store the total; recomputing on every read is far too slow to consider.',
+          'Delete <code>base_fee</code> and <code>addon_fee</code> and keep only <code>total</code>.',
+          'Nothing — a slightly stale total is acceptable in every system.'],
+        answer: 0,
+        hints: ['The bug is that a value duplicates information already present in other columns, and the two drifted apart.',
+          'The default rule: derive it when you read it, rather than storing a copy that can go stale.'],
+        explain: 'A stored <code>total</code> duplicates what <code>base_fee + addon_fee</code> already says, so the two can disagree. The default is to <b>derive</b> such values on read (a view or computed query). If you must store it for performance, a constraint or trigger has to guarantee it stays consistent — otherwise it’s just a bug waiting to be read.' } },
+
+      /* generated NF-identification MCQs to round out the reasoning half */
+      { kind: 'quizgen', concept: 'normal forms', count: 6, make: function (rng) {
+        var o = dp(rng, [
+          ['a column that stores a comma-separated list of phone numbers', '1NF', 'split the repeating group into its own child table, one row per value', '2NF', '3NF'],
+          ['a composite-key table where a non-key column depends on only ONE of the two key columns', '2NF', 'move that column to a table keyed by the part it depends on', '1NF', '3NF'],
+          ['a single-key table where one non-key column is determined by another non-key column', '3NF', 'extract the determinant and its dependent into a lookup table', '1NF', '2NF'],
+          ['a cell holding multiple values separated by slashes', '1NF', 'give each value its own row so cells are atomic', '2NF', '3NF'],
+          ['an order table where product_price depends on product, not on order_id', '3NF', 'move price into a products table keyed by product', '2NF', '1NF'],
+          ['a (student_id, course_id) table where course_title depends on course_id alone', '2NF', 'move course_title into a courses table', '1NF', '3NF'],
+          ['a bookings table where venue_capacity depends on the venue, itself a non-key column', '3NF', 'move venue details into a venues table keyed by venue', '1NF', '2NF']]);
+        return {
+          prompt: 'Which normal form is violated by <b>' + o[0] + '</b>, and what fixes it?',
+          choices: [
+            '<b>' + o[1] + '</b> — ' + o[2] + '.',
+            '<b>' + o[3] + '</b> — the usual fix for that form doesn’t address this problem.',
+            '<b>' + o[4] + '</b> — this describes a different kind of dependency.',
+            'None — the design is already normalized.'],
+          answer: 0,
+          hints: ['Name what’s wrong: a non-atomic cell (1NF), a partial-key dependency (2NF) or a non-key→non-key dependency (3NF)?',
+            'The fix always moves the offending fact to a table where it depends on the whole key and nothing but the key.'],
+          explain: 'This violates <b>' + o[1] + '</b>. The remedy: ' + o[2] + '. Normalization is just repeatedly asking whether every non-key fact depends on the key, the whole key, and nothing but the key.'
+        };
+      } },
+
+      /* ---- schema-redesign capstones (write the fix) ---- */
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone. This one flat table has the overloaded-column problem you diagnosed earlier plus no integrity at all: <code>sessions</code> mixes classes-attended with pass quantities, class facts repeat, and nothing is constrained.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — one table</span>log(member_id, member_name, class_id, class_name, sessions)</div>' +
+          'Redesign cleanly into three tables. <code>members(member_id, member_name)</code> and <code>classes(class_id, class_name)</code> each with an <b>INTEGER PRIMARY KEY</b> and a <b>NOT NULL</b> name. Then <code>attendance(member_id, class_id, sessions)</code> — meaning strictly <b>classes attended</b> — with a <b>composite PRIMARY KEY</b> <code>(member_id, class_id)</code>, a <b>FOREIGN KEY</b> from each id to its parent, and <code>sessions</code> <b>NOT NULL</b> with a <b>CHECK</b> that it is <code>&gt;= 0</code>.',
+        sol: 'CREATE TABLE members (member_id INTEGER PRIMARY KEY, member_name TEXT NOT NULL);\nCREATE TABLE classes (class_id INTEGER PRIMARY KEY, class_name TEXT NOT NULL);\nCREATE TABLE attendance (member_id INTEGER, class_id INTEGER, sessions INTEGER NOT NULL CHECK (sessions >= 0), PRIMARY KEY (member_id, class_id), FOREIGN KEY (member_id) REFERENCES members (member_id), FOREIGN KEY (class_id) REFERENCES classes (class_id));',
+        hints: ['Give members and classes their own tables first, then an attendance junction that references both.',
+          'Pin down <code>sessions</code>’ meaning to one thing (classes attended) and guard it with NOT NULL + CHECK.'],
+        explain: 'The capstone combines every degree-9 skill: separate the entities (members, classes) from the relationship (attendance), key the junction with the two ids, enforce referential integrity with foreign keys, and constrain the now-single-meaning <code>sessions</code> with NOT NULL + CHECK. Purpose-built passes would get their own table — never a reused column.' } },
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone. Fix the update anomaly by normalizing this instructor-per-class table, and validate the belt while you’re there.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — one table</span>schedule(class_id, class_name, instructor_name, instructor_phone, instructor_belt)</div>' +
+          'Create <code>instructors(instructor_id, instructor_name, instructor_phone, instructor_belt)</code>: <b>INTEGER PRIMARY KEY</b>, <code>instructor_name</code> <b>NOT NULL</b>, and a <b>CHECK</b> that <code>instructor_belt</code> is <code>IN</code> (<code>white, blue, purple, brown, black, coral, red</code>). Then <code>classes(class_id, class_name, instructor_id)</code>: <b>INTEGER PRIMARY KEY</b>, <code>class_name</code> <b>NOT NULL</b>, <code>instructor_id</code> a <b>FOREIGN KEY</b> to <code>instructors</code>.',
+        sol: "CREATE TABLE instructors (instructor_id INTEGER PRIMARY KEY, instructor_name TEXT NOT NULL, instructor_phone TEXT, instructor_belt TEXT CHECK (instructor_belt IN ('white', 'blue', 'purple', 'brown', 'black', 'coral', 'red')));\nCREATE TABLE classes (class_id INTEGER PRIMARY KEY, class_name TEXT NOT NULL, instructor_id INTEGER, FOREIGN KEY (instructor_id) REFERENCES instructors (instructor_id));",
+        hints: ['Every fact about the instructor (phone, belt) moves into one instructors row, referenced by classes.',
+          'Guard the belt with a <code>CHECK … IN</code> and link classes with a <code>FOREIGN KEY</code>.'],
+        explain: 'Storing instructor phone and belt on every class caused the update anomaly. One <code>instructors</code> row now holds those facts once; <code>classes</code> points at it by id. The <code>CHECK … IN</code> keeps the belt a valid value, and the foreign key keeps every class tied to a real instructor.' } },
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone. Resolve the insertion/deletion anomalies: this table can’t hold a class with no attendees, and deleting the last attendee erases the class.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — entities entangled</span>flat(member_id, name, class_id, class_name, day, sessions)</div>' +
+          'Separate the three independent things. <code>members(member_id, name)</code> and <code>classes(class_id, class_name, day)</code> each with an <b>INTEGER PRIMARY KEY</b>; <code>name</code> and <code>class_name</code> are <b>NOT NULL</b>. Then <code>attendance(member_id, class_id, sessions)</code> with a <b>composite PRIMARY KEY</b> <code>(member_id, class_id)</code> and a <b>FOREIGN KEY</b> from each id to its parent.',
+        sol: 'CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE classes (class_id INTEGER PRIMARY KEY, class_name TEXT NOT NULL, day TEXT);\nCREATE TABLE attendance (member_id INTEGER, class_id INTEGER, sessions INTEGER, PRIMARY KEY (member_id, class_id), FOREIGN KEY (member_id) REFERENCES members (member_id), FOREIGN KEY (class_id) REFERENCES classes (class_id));',
+        hints: ['A class must be able to exist with zero attendees — so it needs its own table.',
+          'Attendance becomes a junction table between members and classes.'],
+        explain: 'Both anomalies come from entangling three independent entities. Once <code>classes</code> stands on its own, a class can exist with no attendees (no insertion anomaly) and survives its last attendee leaving (no deletion anomaly); <code>attendance</code> is a pure junction referencing both parents.' } },
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone. Replace a fragile natural key with a surrogate, and stop derived data from being stored.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — email as key + stored total</span>billing(email, name, base_fee, addon_fee, total)   ← email is the PK; total = base_fee + addon_fee (drifts)</div>' +
+          'Create <code>billing(member_id, email, name, base_fee, addon_fee)</code>: a surrogate <b>INTEGER PRIMARY KEY</b> <code>member_id</code>, <code>email</code> and <code>name</code> <b>NOT NULL</b>, and <b>CHECK</b>s that <code>base_fee &gt;= 0</code> and <code>addon_fee &gt;= 0</code>. Do <b>not</b> store <code>total</code> — it is derived on read.',
+        sol: 'CREATE TABLE billing (member_id INTEGER PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, base_fee INTEGER CHECK (base_fee >= 0), addon_fee INTEGER CHECK (addon_fee >= 0));',
+        hints: ['Swap the changeable email PK for a stable <code>member_id INTEGER PRIMARY KEY</code>; keep email as a NOT NULL column.',
+          'Leave <code>total</code> out entirely — you compute it with <code>base_fee + addon_fee</code> when you need it.'],
+        explain: 'A surrogate <code>member_id</code> gives each row a permanent identity, so a changed email never breaks references. Dropping the stored <code>total</code> removes the derived-data drift — you compute <code>base_fee + addon_fee</code> at read time — and the CHECKs keep both fee parts non-negative.' } },
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone. This table jams a member’s many phone numbers into one comma-joined column and repeats the plan name; normalize both problems.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — 1NF + repetition</span>contacts(member_id, name, phones, plan_name, plan_price)   ← phones = "555-1,555-2"; plan_price repeats per member</div>' +
+          'Build three tables. <code>plans(plan_id, plan_name, plan_price)</code>: <b>INTEGER PRIMARY KEY</b>, <code>plan_name</code> <b>NOT NULL</b>, <b>CHECK</b> <code>plan_price &gt;= 0</code>. <code>members(member_id, name, plan_id)</code>: <b>INTEGER PRIMARY KEY</b>, <code>name</code> <b>NOT NULL</b>, <code>plan_id</code> a <b>FOREIGN KEY</b> to <code>plans</code>. <code>member_phones(member_id, phone)</code>: <b>composite PRIMARY KEY</b> <code>(member_id, phone)</code>, <code>member_id</code> a <b>FOREIGN KEY</b> to <code>members</code>.',
+        sol: 'CREATE TABLE plans (plan_id INTEGER PRIMARY KEY, plan_name TEXT NOT NULL, plan_price INTEGER CHECK (plan_price >= 0));\nCREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL, plan_id INTEGER, FOREIGN KEY (plan_id) REFERENCES plans (plan_id));\nCREATE TABLE member_phones (member_id INTEGER, phone TEXT, PRIMARY KEY (member_id, phone), FOREIGN KEY (member_id) REFERENCES members (member_id));',
+        hints: ['The phone list becomes a child table with one row per (member, phone).',
+          'The repeated plan price becomes a <code>plans</code> lookup referenced by members.'],
+        explain: 'Two classic fixes in one: the multi-valued <code>phones</code> column becomes a <code>member_phones</code> child table (1NF), and the repeated <code>plan_price</code> becomes a <code>plans</code> lookup referenced by a foreign key (3NF). Every fact now lives in exactly one place with the right key.' } },
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone (2NF). This attendance table has a composite key <code>(member_id, class_id)</code>, but <code>class_name</code> and <code>capacity</code> depend on <code>class_id</code> alone — a partial dependency repeated for every attendee.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — partial dependency</span>attends(member_id, class_id, sessions, class_name, capacity)</div>' +
+          'Split off the class facts. <code>classes(class_id, class_name, capacity)</code>: <b>INTEGER PRIMARY KEY</b>, <code>class_name</code> <b>NOT NULL</b>, <b>CHECK</b> <code>capacity &gt; 0</code>. Then <code>attends(member_id, class_id, sessions)</code>: <b>composite PRIMARY KEY</b> <code>(member_id, class_id)</code>, <code>class_id</code> a <b>FOREIGN KEY</b> to <code>classes</code>, <code>sessions</code> <b>NOT NULL</b>.',
+        sol: 'CREATE TABLE classes (class_id INTEGER PRIMARY KEY, class_name TEXT NOT NULL, capacity INTEGER CHECK (capacity > 0));\nCREATE TABLE attends (member_id INTEGER, class_id INTEGER, sessions INTEGER NOT NULL, PRIMARY KEY (member_id, class_id), FOREIGN KEY (class_id) REFERENCES classes (class_id));',
+        hints: ['Anything depending on only <code>class_id</code> — half the key — moves to a classes table.',
+          '<code>attends</code> keeps just <code>sessions</code> plus the two-id composite key and a foreign key to classes.'],
+        explain: 'A partial dependency (2NF violation) is a non-key column depending on part of a composite key. <code>class_name</code> and <code>capacity</code> depend on <code>class_id</code> alone, so they move to <code>classes</code>; <code>attends</code> keeps only what depends on the whole (member, class) pair.' } },
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone (overloaded column). One <code>status</code> column mixes an application state with a belt colour — two unrelated facts sharing a column, impossible to query cleanly.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — overloaded status</span>members(member_id, name, status)   ← status holds "active" / "frozen" but also "blue" / "brown"</div>' +
+          'Separate the two facts. Create <code>members(member_id, name, membership_status, belt)</code>: <b>INTEGER PRIMARY KEY</b>, <code>name</code> <b>NOT NULL</b>, a <b>CHECK</b> that <code>membership_status</code> is <code>IN</code> (<code>active, frozen, cancelled</code>), and a <b>CHECK</b> that <code>belt</code> is <code>IN</code> (<code>white, blue, purple, brown, black, coral, red</code>).',
+        sol: "CREATE TABLE members (member_id INTEGER PRIMARY KEY, name TEXT NOT NULL, membership_status TEXT CHECK (membership_status IN ('active', 'frozen', 'cancelled')), belt TEXT CHECK (belt IN ('white', 'blue', 'purple', 'brown', 'black', 'coral', 'red')));",
+        hints: ['Give each fact its own column: one for membership state, one for belt.',
+          'Then guard each with its own <code>CHECK … IN (…)</code> domain list.'],
+        explain: 'Packing membership state and belt into one <code>status</code> column is an overloaded-column flaw: no query can filter on one without tripping over the other. Two dedicated columns, each with a <code>CHECK … IN</code> domain, make both facts explicit, valid and independently queryable.' } },
+
+      { kind: 'schema', concept: 'capstone redesign', ex: {
+        prompt: 'Capstone (mixed granularity). A ledger mixes monthly, quarterly and yearly rows in one <code>amount</code> column, so totals are meaningless. Make the grain explicit and enforce a clean key.' +
+          '<div class="schema-scn"><span class="scn-lbl">flawed — implicit grain, no key</span>ledger(member_id, period, amount)   ← period is "2024-01" or "2024-Q1" or "2024"; nothing distinguishes them</div>' +
+          'Create <code>ledger(member_id, period, period_type, amount)</code>: a <b>composite PRIMARY KEY</b> <code>(member_id, period)</code>, <code>member_id</code> and <code>period</code> are part of it, a <b>CHECK</b> that <code>period_type</code> is <code>IN</code> (<code>month, quarter, year</code>), and a <b>CHECK</b> that <code>amount &gt;= 0</code>.',
+        sol: "CREATE TABLE ledger (member_id INTEGER, period TEXT, period_type TEXT CHECK (period_type IN ('month', 'quarter', 'year')), amount INTEGER CHECK (amount >= 0), PRIMARY KEY (member_id, period));",
+        hints: ['Add an explicit <code>period_type</code> so a row’s grain is never guessed from the <code>period</code> string.',
+          'Constrain <code>period_type</code> to the three grains and give the table a <code>(member_id, period)</code> key.'],
+        explain: "The fix for mixed granularity is to make the grain a first-class, constrained column (<code>period_type IN ('month','quarter','year')</code>) so queries can filter to one level before aggregating. The composite key stops duplicate periods, and the amount CHECK keeps values sane." } },
+
+      /* generated schema-redesign capstones: 3NF lookup extraction over varied domains */
+      { kind: 'schemagen', concept: 'capstone redesign', count: 6, make: function (rng) {
+        var o = dp(rng, [
+          ['registrations', 'registration_id', 'programs', 'program_id', 'program_name', 'program_fee', 'each registration copies the program’s name and fee'],
+          ['rentals', 'rental_id', 'equipment', 'equipment_id', 'equipment_name', 'daily_rate', 'each rental copies the item’s name and daily rate'],
+          ['subscriptions', 'subscription_id', 'tiers', 'tier_id', 'tier_name', 'tier_price', 'each subscription copies the tier’s name and price'],
+          ['bookings', 'booking_id', 'halls', 'hall_id', 'hall_name', 'hourly_rate', 'each booking copies the hall’s name and hourly rate'],
+          ['enrolments', 'enrolment_id', 'courses', 'course_id', 'course_name', 'course_fee', 'each enrolment copies the course’s name and fee'],
+          ['passes', 'pass_id', 'pass_types', 'pass_type_id', 'type_name', 'type_price', 'each pass copies the type’s name and price'],
+          ['sponsorships', 'sponsorship_id', 'packages', 'package_id', 'package_name', 'package_cost', 'each sponsorship copies the package’s name and cost']]);
+        return {
+          prompt: 'Capstone. A <code>' + o[0] + '</code> table repeats a fact it shouldn’t: ' + o[6] + ', so a price change means editing many rows (an update anomaly).' +
+            '<div class="schema-scn"><span class="scn-lbl">flawed — repetition</span>' + o[0] + '(' + o[1] + ', member_id, ' + o[4] + ', ' + o[5] + ')</div>' +
+            'Normalize. Create <code>' + o[2] + '(' + o[3] + ', ' + o[4] + ', ' + o[5] + ')</code>: <b>INTEGER PRIMARY KEY</b>, <code>' + o[4] + '</code> <b>NOT NULL</b>, <b>CHECK</b> <code>' + o[5] + ' &gt;= 0</code>. Then <code>' + o[0] + '(' + o[1] + ', member_id, ' + o[3] + ')</code>: <b>INTEGER PRIMARY KEY</b>, <code>member_id</code> <b>NOT NULL</b>, <code>' + o[3] + '</code> a <b>FOREIGN KEY</b> to <code>' + o[2] + '</code>.',
+          sol: 'CREATE TABLE ' + o[2] + ' (' + o[3] + ' INTEGER PRIMARY KEY, ' + o[4] + ' TEXT NOT NULL, ' + o[5] + ' INTEGER CHECK (' + o[5] + ' >= 0));\nCREATE TABLE ' + o[0] + ' (' + o[1] + ' INTEGER PRIMARY KEY, member_id INTEGER NOT NULL, ' + o[3] + ' INTEGER, FOREIGN KEY (' + o[3] + ') REFERENCES ' + o[2] + ' (' + o[3] + '));',
+          hints: ['The repeated name and price belong to the ' + o[4].replace(/_name$/, '') + ', not the ' + o[0].replace(/s$/, '') + ' — give them a parent table.',
+            'Reference the parent from <code>' + o[0] + '</code> with a <code>FOREIGN KEY</code> on <code>' + o[3] + '</code>.'],
+          explain: 'Copying <code>' + o[4] + '</code>/<code>' + o[5] + '</code> onto every <code>' + o[0] + '</code> row is a 3NF violation and the source of update anomalies. A <code>' + o[2] + '</code> parent stores each once (with a non-negative price CHECK); the child references it by <code>' + o[3] + '</code>, so a price change is a single-row edit.'
+        };
+      } },
+    ] }
+  ] };
   window.DEGREE_CONTENT = DEGREE_CONTENT;
+  // Deterministically reorder an MCQ's choices (belt rng) so the correct one isn't
+  // always option A. Reassigns choices/answer on a copy; the source entry is untouched.
+  function shuffleMcq(rng, ex) {
+    if (!ex || !Array.isArray(ex.choices)) return ex;
+    var correct = ex.choices[ex.answer];
+    var idx = ex.choices.map(function (_, i) { return i; });
+    for (var i = idx.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)); var t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+    ex.choices = idx.map(function (k) { return ex.choices[k]; });
+    ex.answer = ex.choices.indexOf(correct);
+    return ex;
+  }
   function expandEntry(entry, belt, degree, rng, ctx) {
     if (!entry) return [];
     if (entry.kind === 'core') {
@@ -2114,6 +3510,40 @@ if ('serviceWorker' in navigator) {
         seen[g.sol] = 1; g.belt = belt; g.degree = degree; g.concept = entry.concept; out.push(g);
       }
       return out;
+    }
+    // Reasoning (multiple-choice) entries — no SQL to run; dedup by prompt text.
+    // shuffleMcq spreads the correct answer across positions (deterministic via the belt rng)
+    // so it's never always option A. Keeps ex.answer pointing at the same choice text.
+    if (entry.kind === 'quiz') {
+      var q = shuffleMcq(rng, Object.assign({ type: 'mcq' }, entry.ex));
+      q.belt = belt; q.degree = degree; q.concept = entry.concept; return [q];
+    }
+    // Schema-shape entries (Red degrees 9-10) — the learner writes CREATE TABLE;
+    // graded structurally, so we validate the REFERENCE schema builds (not a result set).
+    if (entry.kind === 'schema') {
+      var s = Object.assign({ type: 'schema' }, entry.ex);
+      s.belt = belt; s.degree = degree; s.concept = entry.concept; return [s];
+    }
+    if (entry.kind === 'schemagen' && typeof entry.make === 'function') {
+      var sout = [], sseen = {}, sguard = 0, swant = entry.count || 1;
+      while (sout.length < swant && sguard < swant * 40) {
+        sguard++;
+        var sg; try { sg = entry.make(rng, ctx); } catch (_) { continue; }
+        if (!sg || !sg.sol || sseen[sg.sol]) continue;
+        try { if (!Object.keys(SQLEngine.introspect(sg.sol).tables).length) continue; } catch (_) { continue; }
+        sseen[sg.sol] = 1; sg.type = 'schema'; sg.belt = belt; sg.degree = degree; sg.concept = entry.concept; sout.push(sg);
+      }
+      return sout;
+    }
+    if (entry.kind === 'quizgen' && typeof entry.make === 'function') {
+      var qout = [], qseen = {}, qguard = 0, qwant = entry.count || 1;
+      while (qout.length < qwant && qguard < qwant * 40) {
+        qguard++;
+        var qg; try { qg = entry.make(rng, ctx); } catch (_) { continue; }
+        if (!qg || !qg.prompt || qg.choices == null || typeof qg.answer !== 'number' || qseen[qg.prompt]) continue;
+        qseen[qg.prompt] = 1; qg.type = 'mcq'; qg.belt = belt; qg.degree = degree; qg.concept = entry.concept; qout.push(shuffleMcq(rng, qg));
+      }
+      return qout;
     }
     return [];
   }
@@ -2183,7 +3613,7 @@ if ('serviceWorker' in navigator) {
     ensureTracking();
     var b = belt();
     var ex = curEx();
-    var tier = ex ? ex.tier : 0;
+    var tier = ex ? (ex.tier || ex.degree || 0) : 0;
     var exKey = state.mode === 'random' ? (b + '#random') : (b + '#' + state.t);
     var s = beltStats(b); s.attempts++; if (ok) s.correct++;
     state.history.push({ ts: Date.now(), belt: b, tier: tier, exKey: exKey, ok: !!ok, sql: String(sql || '').slice(0, 400) });
@@ -2353,14 +3783,13 @@ if ('serviceWorker' in navigator) {
   /* Belt Map */
   var BELT_FULL = ['white', 'blue', 'purple', 'brown', 'black', 'coral', 'red'];
   var BELT_FULL_META = {
-    coral: { title: 'Advanced set ops', kicker: 'UNION · window fns (coming soon)' },
-    red:   { title: 'Mastery', kicker: 'the final grade (coming soon)' }
+    red:   { title: 'Schema design', kicker: 'NORMALIZE · PRIMARY/FOREIGN KEY · CHECK' }
   };
   RENDERERS.beltmap = function () {
     var rank = rankBelt();
     var rows = BELT_ORDER.map(function (b) {
       var content = isBelt(b);                       // has authored exercises
-      var locked = !content;                         // coral/red = coming soon
+      var locked = !content;                         // any belt without authored exercises (none as of Red)
       var cfg = BELT_CONFIG[b];
       var kicker = BELT_META[b] ? BELT_META[b].kicker : BELT_FULL_META[b].kicker;
       var solved = solvedIn(b), marks = marksFor(b), done = targetComplete(b), current = (b === rank);
@@ -2397,18 +3826,22 @@ if ('serviceWorker' in navigator) {
     { name: 'Filtering rows', sql: 'WHERE · AND/OR · LIKE', belt: 'blue', ic: 'funnel' },
     { name: 'Sorting & limiting', sql: 'ORDER BY · LIMIT · DISTINCT', belt: 'purple', ic: 'arrow-down-up' },
     { name: 'Aggregates & grouping', sql: 'COUNT · GROUP BY · HAVING', belt: 'brown', ic: 'layers' },
-    { name: 'Joining tables', sql: 'INNER / LEFT JOIN', belt: 'black', ic: 'combine' },
-    { name: 'Window functions', sql: 'OVER · PARTITION BY', locked: true, ic: 'square-stack' },
-    { name: 'Subqueries', sql: 'nested SELECT', locked: true, ic: 'braces' }
+    { name: 'Subqueries & set ops', sql: 'nested SELECT · UNION', belt: 'black', idx: 0, ic: 'braces' },
+    { name: 'CTEs', sql: 'WITH … AS', belt: 'black', idx: 20, ic: 'combine' },
+    { name: 'Window functions', sql: 'OVER · PARTITION BY', belt: 'black', idx: 30, ic: 'square-stack' },
+    { name: 'Recursive CTEs & query plans', sql: 'WITH RECURSIVE · EXPLAIN', belt: 'coral', idx: 0, ic: 'rotate-ccw' },
+    { name: 'Transactions & isolation', sql: 'BEGIN · COMMIT · ROLLBACK', belt: 'coral', idx: 20, ic: 'database' },
+    { name: 'Normalization & constraints', sql: 'CREATE TABLE · PRIMARY/FOREIGN KEY · CHECK', belt: 'red', idx: 0, ic: 'table' },
+    { name: 'Schema critique & redesign', sql: 'diagnose · normalize · redesign', belt: 'red', idx: 30, ic: 'graduation-cap' }
   ];
   RENDERERS.topics = function () {
     var cards = TOPICS.map(function (t) {
       var locked = !!t.locked;
       var col = locked ? 'var(--tx-faint)' : (BELT_COLORS[t.belt] === '#E8E6DF' ? '#cfd3da' : BELT_COLORS[t.belt]);
       var prog = locked ? '<div class="topic-prog">Coming soon</div>'
-        : '<div class="topic-prog">' + beltSolved(t.belt) + ' / 20 solved</div>';
+        : '<div class="topic-prog">' + beltSolved(t.belt) + ' / ' + (state.ladders[t.belt] || []).length + ' solved</div>';
       var lock = locked ? '<span class="locked-wrap" style="margin-left:auto"><span class="lockbadge" style="position:static;border:none;background:none">' + icon('lock', 14) + '</span></span>' : '';
-      return '<div class="card topic-card' + (locked ? ' locked' : '') + '"' + (locked ? '' : ' data-belt="' + t.belt + '"') + '>' +
+      return '<div class="card topic-card' + (locked ? ' locked' : '') + '"' + (locked ? '' : ' data-belt="' + t.belt + '" data-idx="' + (t.idx == null ? '' : t.idx) + '"') + '>' +
         '<div class="topic-ic" style="color:' + col + '">' + icon(t.ic, 22) + '</div>' +
         '<div class="topic-meta"><div class="topic-name">' + t.name + '</div>' +
         '<div class="topic-sql">' + t.sql + '</div>' + prog + '</div>' + lock + '</div>';
@@ -2419,7 +3852,8 @@ if ('serviceWorker' in navigator) {
       '<div class="topic-grid">' + cards + '</div>';
     byId('view-topics').querySelectorAll('.topic-card[data-belt]').forEach(function (card) {
       var b = card.getAttribute('data-belt');
-      card.onclick = function () { openTrain(b, undefined, 'topics'); };
+      var idx = card.getAttribute('data-idx');
+      card.onclick = function () { openTrain(b, idx === '' ? undefined : +idx, 'topics'); };
     });
   };
 
@@ -2429,7 +3863,7 @@ if ('serviceWorker' in navigator) {
     var list = [];
     BELTS.forEach(function (b) {
       (state.ladders[b] || []).forEach(function (ex, idx) {
-        list.push({ belt: b, idx: idx, tier: ex.tier, prompt: ex.prompt, sol: ex.sol, solved: !!state.solved[b + '#' + idx] });
+        list.push({ belt: b, idx: idx, tier: ex.tier, degree: ex.degree, prompt: ex.prompt, sol: ex.sol, solved: !!state.solved[b + '#' + idx] });
       });
     });
     return list;
@@ -2471,7 +3905,7 @@ if ('serviceWorker' in navigator) {
     host.innerHTML = rows.map(function (e) {
       return '<div class="card lib-row" data-belt="' + e.belt + '" data-idx="' + e.idx + '">' +
         '<span class="lib-dot" style="background:' + BELT_COLORS[e.belt] + '"></span>' +
-        '<div class="lib-body"><div class="lib-tags">' + e.belt + ' · tier ' + e.tier + ' · #' + (e.idx + 1) + '</div>' +
+        '<div class="lib-body"><div class="lib-tags">' + e.belt + ' · ' + (e.degree ? 'degree ' + e.degree : 'tier ' + e.tier) + ' · #' + (e.idx + 1) + '</div>' +
         '<div class="lib-prompt">' + e.prompt + '</div></div>' +
         (e.solved ? '<span class="lib-check">' + icon('circle-check', 18) + '</span>' : '<span class="bm-go">' + icon('chevron-right', 18) + '</span>') +
         '</div>';
@@ -2556,7 +3990,7 @@ if ('serviceWorker' in navigator) {
 
     var rows = BELTS.map(function (b) {
       var s = beltStats(b); var a = s.attempts ? Math.round(100 * s.correct / s.attempts) : 0;
-      return '<tr><td>' + b + '</td><td class="mono">' + beltSolved(b) + '/20</td><td class="mono">' + s.attempts + '</td><td class="mono">' + (s.attempts ? a + '%' : '—') + '</td><td class="mono">' + fmtTime(s.timeMs) + '</td></tr>';
+      return '<tr><td>' + b + '</td><td class="mono">' + beltSolved(b) + '/' + (state.ladders[b] || []).length + '</td><td class="mono">' + s.attempts + '</td><td class="mono">' + (s.attempts ? a + '%' : '—') + '</td><td class="mono">' + fmtTime(s.timeMs) + '</td></tr>';
     }).join('');
     var table = '<div class="card" style="padding:6px 10px;margin-bottom:14px"><table class="stat-table">' +
       '<thead><tr><th>Belt</th><th>Solved</th><th>Attempts</th><th>Accuracy</th><th>Time</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
