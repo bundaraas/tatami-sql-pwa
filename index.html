@@ -2232,6 +2232,7 @@ function bootTraining() {
   $('#new-random-btn').onclick = newRandom;
   $('#back-ladder-btn').onclick = backToLadder;
   $('#editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); } });
+  window.attachHighlightOverlay($('#editor'), $('#editor-highlight'));
   // Reset now lives in Settings; wired in the shell. Landing view is the Dashboard,
   // so the belt briefing is shown on belt entry (goBelt), not on app load.
 }
@@ -2423,6 +2424,18 @@ if ('serviceWorker' in navigator) {
     });
   }
   window.colorSQL = colorSQL; window.highlightSQLCode = highlightSQLCode;
+
+  /* ============================================================
+     SQL predictive autocomplete (live coloring + suggestion popup)
+     ============================================================ */
+  function attachHighlightOverlay(editorEl, backdropEl) {
+    function repaint() { backdropEl.innerHTML = colorSQL(editorEl.value) + (editorEl.value.slice(-1) === '\n' ? '&nbsp;' : ''); }
+    function syncScroll() { backdropEl.scrollTop = editorEl.scrollTop; backdropEl.scrollLeft = editorEl.scrollLeft; }
+    editorEl.addEventListener('input', function () { repaint(); syncScroll(); });
+    editorEl.addEventListener('scroll', syncScroll);
+    repaint();
+  }
+  window.attachHighlightOverlay = attachHighlightOverlay;
 
   /* ---------- persistent belt indicator + milestone toast (Part 3) ---------- */
   function updateBeltIndicator() {

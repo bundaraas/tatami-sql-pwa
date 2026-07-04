@@ -124,6 +124,20 @@ test('editor-highlight backdrop exists next to #editor', async (page) => {
   assert(has, 'expected #editor-highlight to be a sibling of #editor inside #editor-wrap');
 });
 
+test('typing colors keywords live in the backdrop', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.value = 'SELECT name FROM members';
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  const html = await page.evaluate("document.getElementById('editor-highlight').innerHTML");
+  assert(html.includes('sql-kw">SELECT<'), 'expected SELECT to be colored as a keyword, got: ' + html);
+  assert(html.includes('sql-kw">FROM<'), 'expected FROM to be colored as a keyword, got: ' + html);
+  assert(!/sql-kw">name</.test(html) && !/sql-kw">members</.test(html), 'identifiers must stay uncolored, got: ' + html);
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {
