@@ -1,0 +1,156 @@
+'use strict';
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const HTTP_PORT = 8934;
+const DEBUG_PORT = 9333;
+const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const MIME = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.ico': 'image/x-icon', '.wasm': 'application/wasm',
+};
+const BOOT_CHECK = "!!(document.getElementById('task-prompt') && document.getElementById('task-prompt').textContent.length > 0)";
+
+function startStaticServer() {
+  const server = http.createServer(async (req, res) => {
+    let urlPath = decodeURIComponent(req.url.split('?')[0]);
+    if (urlPath === '/') urlPath = '/index.html';
+    const filePath = path.join(ROOT, urlPath);
+    try {
+      const data = await readFile(filePath);
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+      res.end(data);
+    } catch {
+      res.writeHead(404);
+      res.end('not found');
+    }
+  });
+  return new Promise((resolve) => server.listen(HTTP_PORT, '127.0.0.1', () => resolve(server)));
+}
+
+function launchEdge(userDataDir) {
+  return spawn(EDGE_PATH, [
+    '--headless=new',
+    '--disable-gpu',
+    '--remote-debugging-port=' + DEBUG_PORT,
+    '--user-data-dir=' + userDataDir,
+    'http://127.0.0.1:' + HTTP_PORT + '/index.html',
+  ], { stdio: 'ignore' });
+}
+
+function waitFor(check, timeoutMs) {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    (function poll() {
+      Promise.resolve(check()).then((v) => {
+        if (v) return resolve(v);
+        if (Date.now() - start > timeoutMs) return reject(new Error('waitFor timed out'));
+        setTimeout(poll, 200);
+      }).catch((e) => {
+        if (Date.now() - start > timeoutMs) return reject(e);
+        setTimeout(poll, 200);
+      });
+    })();
+  });
+}
+
+async function waitForTarget(timeoutMs) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch('http://127.0.0.1:' + DEBUG_PORT + '/json');
+      const targets = await res.json();
+      const page = targets.find((t) => t.type === 'page' && t.url.includes('index.html'));
+      if (page) return page;
+    } catch { /* devtools endpoint not up yet */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('Edge devtools target never appeared');
+}
+
+function connectCDP(webSocketDebuggerUrl) {
+  const ws = new WebSocket(webSocketDebuggerUrl);
+  let nextId = 1;
+  const pending = new Map();
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message));
+      else resolve(msg.result);
+    }
+  };
+  const ready = new Promise((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = reject; });
+  function send(method, params) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params: params || {} }));
+    });
+  }
+  async function evaluate(expression) {
+    await ready;
+    const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) {
+      const desc = result.exceptionDetails.exception && result.exceptionDetails.exception.description;
+      throw new Error('Evaluate failed: ' + (desc || result.exceptionDetails.text));
+    }
+    return result.result.value;
+  }
+  return { evaluate, ready, close: () => ws.close() };
+}
+
+const TESTS = [];
+function test(name, fn) { TESTS.push({ name, fn }); }
+function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed'); }
+function assertEqual(actual, expected, msg) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a !== e) throw new Error((msg || 'assertEqual failed') + ` — expected ${e}, got ${a}`);
+}
+
+/* ===== tests appended by later plan tasks go directly below this line ===== */
+
+test('editor-highlight backdrop exists next to #editor', async (page) => {
+  const has = await page.evaluate(
+    "!!(document.getElementById('editor-highlight') && document.getElementById('editor').parentElement === document.getElementById('editor-highlight').parentElement)"
+  );
+  assert(has, 'expected #editor-highlight to be a sibling of #editor inside #editor-wrap');
+});
+
+/* ===== end of appended tests ===== */
+
+async function main() {
+  const server = await startStaticServer();
+  const userDataDir = path.join(ROOT, '.edge-profile-' + Date.now());
+  const edge = launchEdge(userDataDir);
+  try {
+    const target = await waitForTarget(15000);
+    const page = connectCDP(target.webSocketDebuggerUrl);
+    await page.ready;
+    await waitFor(() => page.evaluate(BOOT_CHECK), 20000);
+    let failed = 0;
+    for (const t of TESTS) {
+      try {
+        await t.fn(page);
+        console.log('PASS ' + t.name);
+      } catch (e) {
+        failed++;
+        console.log('FAIL ' + t.name + ' — ' + e.message);
+      }
+    }
+    console.log(failed === 0 ? `\nAll ${TESTS.length} tests passed.` : `\n${failed}/${TESTS.length} tests FAILED.`);
+    process.exitCode = failed === 0 ? 0 : 1;
+  } finally {
+    edge.kill();
+    server.close();
+  }
+}
+
+main().catch((e) => { console.error(e); process.exitCode = 1; });
