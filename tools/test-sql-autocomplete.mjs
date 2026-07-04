@@ -138,6 +138,22 @@ test('typing colors keywords live in the backdrop', async (page) => {
   assert(!/sql-kw">name</.test(html) && !/sql-kw">members</.test(html), 'identifiers must stay uncolored, got: ' + html);
 });
 
+test('getCompletionContext classifies caret position', async (page) => {
+  const cases = [
+    ["''", 0, 0, { type: 'keyword', prefix: '' }],
+    ["'SEL'", 3, null, { type: 'keyword', prefix: 'SEL' }],
+    ["'SELECT '", 7, null, { type: 'column', prefix: '' }],
+    ["'SELECT na'", 9, null, { type: 'column', prefix: 'na' }],
+    ["'SELECT name FROM '", 17, null, { type: 'table', prefix: '' }],
+    ["'SELECT name FROM mem'", 20, null, { type: 'table', prefix: 'mem' }],
+    ["'SELECT name FROM members WHERE ag'", 33, null, { type: 'column', prefix: 'ag' }],
+  ];
+  for (const [textExpr, caret, , expected] of cases) {
+    const actual = await page.evaluate(`window.getCompletionContext(${textExpr}, ${caret})`);
+    assertEqual(actual, expected, `getCompletionContext(${textExpr}, ${caret})`);
+  }
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {

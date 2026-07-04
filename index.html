@@ -2437,6 +2437,30 @@ if ('serviceWorker' in navigator) {
   }
   window.attachHighlightOverlay = attachHighlightOverlay;
 
+  var TABLE_CONTEXT_TOKENS = ['FROM', 'JOIN'];
+  var COLUMN_CONTEXT_TOKENS = ['SELECT', 'WHERE', 'AND', 'OR', 'ON', 'HAVING', ',', 'ORDER BY', 'GROUP BY', 'DISTINCT'];
+
+  function lastSignificantToken(headTrimmed) {
+    var twoWord = headTrimmed.match(/(ORDER|GROUP)\s+BY$/i);
+    if (twoWord) return twoWord[0].toUpperCase().replace(/\s+/g, ' ');
+    if (/,$/.test(headTrimmed)) return ',';
+    var m = headTrimmed.match(/([A-Za-z_][A-Za-z0-9_]*)$/);
+    return m ? m[1].toUpperCase() : null;
+  }
+
+  function getCompletionContext(text, caret) {
+    var before = String(text).slice(0, caret);
+    var prefixMatch = before.match(/[A-Za-z_][A-Za-z0-9_]*$/);
+    var prefix = prefixMatch ? prefixMatch[0] : '';
+    var head = before.slice(0, before.length - prefix.length).replace(/\s+$/, '');
+    var token = lastSignificantToken(head);
+    var type = 'keyword';
+    if (token && TABLE_CONTEXT_TOKENS.indexOf(token) !== -1) type = 'table';
+    else if (token && COLUMN_CONTEXT_TOKENS.indexOf(token) !== -1) type = 'column';
+    return { type: type, prefix: prefix };
+  }
+  window.getCompletionContext = getCompletionContext;
+
   /* ---------- persistent belt indicator + milestone toast (Part 3) ---------- */
   function updateBeltIndicator() {
     var host = byId('belt-indicator'); if (!host) return;
