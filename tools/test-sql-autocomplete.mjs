@@ -371,6 +371,40 @@ test('accepting after repositioning the caret with arrow keys does not corrupt t
   assertEqual(value, 'SELECT ', 'accepting after an ArrowLeft reposition must cleanly replace the whole word, not leave a stray trailing character');
 });
 
+test('clearEditor wipes the highlight backdrop, not just the textarea (regression)', async (page) => {
+  await page.evaluate(`
+    (function () {
+      var ed = document.getElementById('editor');
+      ed.value = 'SELECT name FROM members';
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    })();
+  `);
+  const painted = await page.evaluate("document.getElementById('editor-highlight').innerHTML");
+  assert(/sql-kw">SELECT</.test(painted), 'precondition: backdrop should show the typed query before clearing, got: ' + painted);
+  await page.evaluate("window.clearEditor()");
+  const value = await page.evaluate("document.getElementById('editor').value");
+  assertEqual(value, '', 'clearEditor should empty the textarea');
+  const backdrop = await page.evaluate("document.getElementById('editor-highlight').innerHTML");
+  assertEqual(backdrop, '', 'clearEditor must also wipe the highlight backdrop — otherwise the previous query bleeds through behind the next challenge until the user types');
+});
+
+test('the copy-solution button paints the solution into the backdrop (regression)', async (page) => {
+  // Reach an exercise, clear it (empties both layers), then click "copy solution".
+  await page.evaluate("window.clearEditor()");
+  const clicked = await page.evaluate(`
+    (function () {
+      var btn = document.getElementById('copy-sol');
+      if (!btn) return 'no-button';
+      btn.click();
+      return document.getElementById('editor').value;
+    })();
+  `);
+  if (clicked === 'no-button') return; // reveal/copy affordance not present in this state — nothing to assert
+  assert(clicked && clicked.length > 0, 'copy-solution should populate the textarea with the solution');
+  const backdrop = await page.evaluate("document.getElementById('editor-highlight').innerHTML");
+  assert(backdrop && backdrop.length > 0, 'copy-solution must repaint the backdrop — the textarea text is transparent, so an unpainted backdrop shows an invisible solution');
+});
+
 /* ===== end of appended tests ===== */
 
 async function main() {

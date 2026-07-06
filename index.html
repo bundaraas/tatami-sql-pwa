@@ -1684,7 +1684,7 @@ function hintFor(ex) {
 }
 
 /* ===== Result + feedback ===== */
-function clearEditor() { $('#editor').value = ''; clearResult(); resetAttempt(); }
+function clearEditor() { $('#editor').value = ''; if (window.repaintSqlEditor) window.repaintSqlEditor($('#editor')); clearResult(); resetAttempt(); }
 function resetAttempt() { state.attempts = 0; state.revealed = false; state.lastAttempt = ''; }
 function clearResult() { $('#result').innerHTML = ''; $('#feedback').className = 'feedback'; $('#feedback').innerHTML = ''; }
 function showResult(res, msg, kind) {
@@ -1927,7 +1927,7 @@ function showExplainSchema(ex) {
   var p = $('#explain-panel'); p.innerHTML = html; p.classList.remove('hidden');
   if (typeof highlightSQLCode === 'function') highlightSQLCode(p);
   state.revealed = true;
-  $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; $('#editor').focus(); };
+  $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; if (window.repaintSqlEditor) window.repaintSqlEditor($('#editor')); $('#editor').focus(); };
   p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -1982,7 +1982,7 @@ function showExplain() {
   const p = $('#explain-panel'); p.innerHTML = html; p.classList.remove('hidden');
   if (typeof highlightSQLCode === 'function') highlightSQLCode(p);
   state.revealed = true;
-  $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; $('#editor').focus(); };
+  $('#copy-sol').onclick = function () { $('#editor').value = ex.sol; if (window.repaintSqlEditor) window.repaintSqlEditor($('#editor')); $('#editor').focus(); };
   p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   if (advanced) fetchPersonalReveal(ex);
 }
@@ -2441,9 +2441,16 @@ if ('serviceWorker' in navigator) {
     function syncScroll() { backdropEl.scrollTop = editorEl.scrollTop; backdropEl.scrollLeft = editorEl.scrollLeft; }
     editorEl.addEventListener('input', function () { repaint(); syncScroll(); });
     editorEl.addEventListener('scroll', syncScroll);
+    // Programmatic value writes (clearEditor, copy-solution, sandbox samples) don't
+    // fire 'input', so callers must re-sync the backdrop themselves via this handle —
+    // otherwise the previous query's colored HTML lingers behind the transparent
+    // textarea and bleeds into the next view until the user types.
+    editorEl._repaintHighlight = function () { repaint(); syncScroll(); };
     repaint();
   }
   window.attachHighlightOverlay = attachHighlightOverlay;
+  // Re-sync a SQL editor's syntax-highlight backdrop after its value was set in code.
+  window.repaintSqlEditor = function (editorEl) { if (editorEl && editorEl._repaintHighlight) editorEl._repaintHighlight(); };
 
   var TABLE_CONTEXT_TOKENS = ['FROM', 'JOIN'];
   var COLUMN_CONTEXT_TOKENS = ['SELECT', 'WHERE', 'AND', 'OR', 'ON', 'HAVING', ',', 'ORDER BY', 'GROUP BY', 'DISTINCT'];
@@ -4150,13 +4157,13 @@ if ('serviceWorker' in navigator) {
         '<div class="side-note">Tap <b>peek</b> to dump a table.</div><div id="schema" style="display:flex;flex-direction:column;gap:8px;padding:0 12px 14px">' + schema + '</div></div>';
 
     byId('sb-samples').innerHTML = SB_SAMPLES.map(function (s, i) { return '<button data-s="' + i + '">' + escapeHtml(s.length > 46 ? s.slice(0, 44) + '…' : s) + '</button>'; }).join('');
-    byId('sb-samples').querySelectorAll('[data-s]').forEach(function (btn) { btn.onclick = function () { byId('sb-editor').value = SB_SAMPLES[+btn.getAttribute('data-s')]; sbRun(); }; });
+    byId('sb-samples').querySelectorAll('[data-s]').forEach(function (btn) { btn.onclick = function () { byId('sb-editor').value = SB_SAMPLES[+btn.getAttribute('data-s')]; repaintSqlEditor(byId('sb-editor')); sbRun(); }; });
     byId('sb-run').onclick = sbRun;
-    byId('sb-clear').onclick = function () { byId('sb-editor').value = ''; byId('sb-result').innerHTML = ''; byId('sb-feedback').className = 'feedback'; byId('sb-feedback').innerHTML = ''; byId('sb-editor').focus(); };
+    byId('sb-clear').onclick = function () { byId('sb-editor').value = ''; repaintSqlEditor(byId('sb-editor')); byId('sb-result').innerHTML = ''; byId('sb-feedback').className = 'feedback'; byId('sb-feedback').innerHTML = ''; byId('sb-editor').focus(); };
     byId('sb-editor').addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sbRun(); } });
     initSqlEditor(byId('sb-editor'), byId('sb-editor-highlight'));
     byId('view-sandbox').querySelectorAll('[data-peek]').forEach(function (btn) {
-      btn.onclick = function () { var t = btn.getAttribute('data-peek'); byId('sb-editor').value = 'SELECT * FROM ' + t; sbRun(); };
+      btn.onclick = function () { var t = btn.getAttribute('data-peek'); byId('sb-editor').value = 'SELECT * FROM ' + t; repaintSqlEditor(byId('sb-editor')); sbRun(); };
     });
   };
   function sbRun() {
