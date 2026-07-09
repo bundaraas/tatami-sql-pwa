@@ -214,6 +214,25 @@ test('WP5 — black random drills sample SQL from current degree only', async (p
   assertEqual(ok, true, 'black random drills should stay within current degree and SQL exercise types');
 });
 
+test('WP3 — solved black SQL reveal renders explain text', async (page) => {
+  const hasExplain = await page.evaluate(`(function(){
+  localStorage.removeItem('tatami-sql.save.v1');
+  state.solved = {}; state.briefingSeen = {'black:1': true};
+  openTrain('black',0);
+  if (!document.getElementById('briefing-overlay').classList.contains('hidden')) closeBriefing();
+  var ex = curEx();
+  document.getElementById('editor').value = ex.sol;
+  runQuery();
+  showExplain();
+  var p = document.getElementById('explain-panel');
+  var blocks = p.querySelectorAll('.mcq-explain');
+  return Array.prototype.some.call(blocks, function (b) {
+    return b.textContent && b.textContent.trim().length > 20;
+  });
+})()`);
+  assertEqual(hasExplain, true, 'expected SQL reveal panel to include ex.explain content');
+});
+
 async function main() {
   const server = await startStaticServer();
   const userDataDir = path.join(ROOT, '.edge-profile-black-' + Date.now());
