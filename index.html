@@ -968,34 +968,6 @@
         function (rng) { const v = pick(rng, [80, 100, 130]); return { prompt: 'Which belts <b>collect more than ' + v + '</b> in total monthly fees? Show belt and the total.', sol: 'SELECT belt, SUM(monthly_fee) AS s FROM members GROUP BY belt HAVING SUM(monthly_fee) > ' + v }; },
       ],
     ],
-
-    black: [
-      [ // tier 1 — simple INNER JOIN
-        function (rng) { return { prompt: 'Show each attendance record as the <b>member name</b> and the <b>number of sessions</b>.', sol: 'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id' }; },
-        function (rng) { return { prompt: 'Show each attendance record as the <b>class name</b> and the <b>number of sessions</b>.', sol: 'SELECT classes.name, attendance.sessions FROM attendance INNER JOIN classes ON attendance.class_id = classes.class_id' }; },
-        function (rng) { return { prompt: 'Show each attendance record as the <b>member name</b> and their <b>belt</b>.', sol: 'SELECT members.name, members.belt FROM attendance INNER JOIN members ON attendance.member_id = members.member_id' }; },
-        function (rng) { return { prompt: 'Show each attendance record as the <b>class name</b> and the <b>day</b> it runs.', sol: 'SELECT classes.name, classes.day FROM attendance INNER JOIN classes ON attendance.class_id = classes.class_id' }; },
-        function (rng) { return { prompt: 'Show each attendance record as the <b>instructor</b> and the <b>number of sessions</b>.', sol: 'SELECT classes.instructor, attendance.sessions FROM attendance INNER JOIN classes ON attendance.class_id = classes.class_id' }; },
-      ],
-      [ // tier 2 — INNER JOIN + WHERE / ORDER + LIMIT
-        function (rng) { const n = pick(rng, [3, 4, 5]); return { prompt: 'Show the <b>' + n + ' attendance records with the most sessions</b> \u2014 member name and sessions.', sol: 'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id ORDER BY attendance.sessions DESC LIMIT ' + n, ordered: true }; },
-        function (rng) { const v = pick(rng, [7, 9, 12]); return { prompt: 'Show <b>member name and sessions</b> for attendance records with <b>more than ' + v + ' sessions</b>.', sol: 'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id WHERE attendance.sessions > ' + v }; },
-      ],
-      [ // tier 3 — INNER JOIN + GROUP BY
-        function (rng) { return { prompt: 'Show the <b>total sessions per member</b> (by name) \u2014 name and total.', sol: 'SELECT members.name, SUM(attendance.sessions) AS total FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
-        function (rng) { return { prompt: 'Show the <b>total sessions per discipline</b> \u2014 discipline and total.', sol: 'SELECT classes.discipline, SUM(attendance.sessions) AS total FROM classes INNER JOIN attendance ON classes.class_id = attendance.class_id GROUP BY classes.discipline' }; },
-        function (rng) { return { prompt: 'Show the <b>total sessions per class</b> (by class name) \u2014 name and total.', sol: 'SELECT classes.name, SUM(attendance.sessions) AS total FROM classes INNER JOIN attendance ON classes.class_id = attendance.class_id GROUP BY classes.name' }; },
-        function (rng) { return { prompt: 'Show <b>how many attendance records each member has</b> \u2014 name and the count.', sol: 'SELECT members.name, COUNT(*) AS n FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
-        function (rng) { return { prompt: 'Which <b>member</b> has attended the <b>most sessions in total</b>? Show name and total.', sol: 'SELECT members.name, SUM(attendance.sessions) AS total FROM members INNER JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name ORDER BY total DESC LIMIT 1', ordered: true }; },
-      ],
-      [ // tier 4 — LEFT JOIN / IS NULL
-        function (rng) { return { prompt: 'Which member has <b>never attended</b> any class? (name)', sol: 'SELECT members.name FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL' }; },
-        function (rng) { return { prompt: 'Show the <b>name and belt</b> of any member who has <b>never attended</b> a class.', sol: 'SELECT members.name, members.belt FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL' }; },
-        function (rng) { return { prompt: 'Show <b>every member\u2019s name and total sessions</b>, including members who never attended (their total shows as NULL).', sol: 'SELECT members.name, SUM(attendance.sessions) AS total FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
-        function (rng) { return { prompt: 'Show <b>every member\u2019s name and how many session records they have</b>, counting 0 for those who never attended.', sol: 'SELECT members.name, COUNT(attendance.sessions) AS n FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
-        function (rng) { return { prompt: 'Show <b>every member\u2019s name and their single highest session count</b>, including never-attended (NULL).', sol: 'SELECT members.name, MAX(attendance.sessions) AS top FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name' }; },
-      ],
-    ],
   };
 
   /* ---------- validate + generate ---------- */
@@ -1370,7 +1342,7 @@ const BELT_META = {
   blue:   { title: 'Filtering rows',    kicker: 'WHERE',             intro: 'Keep only the members you care about. WHERE tests every row and lets the matching ones through.' },
   purple: { title: 'Sort & trim',       kicker: 'ORDER BY \u00b7 LIMIT \u00b7 DISTINCT', intro: 'Control the order of your results and how many you keep. Sort first, then cut.' },
   brown:  { title: 'Summarising',       kicker: 'COUNT \u00b7 GROUP BY', intro: 'Stop listing rows and start counting them. Aggregates squash many rows into one number.' },
-  black:  { title: 'Advanced technique', kicker: 'SUBQUERY · CTE · WINDOW', intro: 'Queries inside queries. Six degrees: subqueries, set operations, CTEs, window functions, running totals, and capstone combinations.' },
+  black:  { title: 'Advanced technique', kicker: 'JOIN · NULL · UNION · SUBQUERY · WINDOW', intro: 'Six degrees: joins/NULL/UNION, subqueries with INTERSECT/EXCEPT, CTEs, window ranking, running totals, and capstone combinations.' },
   coral:  { title: 'Performance & control', kicker: 'RECURSIVE · EXPLAIN · TRANSACTION', intro: 'Beyond writing a query: making it fast and safe. Two degrees — recursive CTEs and reading query plans, then transactions and isolation.' },
   red:    { title: 'Schema design', kicker: 'NORMALIZE · PRIMARY/FOREIGN KEY · CHECK', intro: 'The final grade: designing the tables themselves. Two degrees — normalize a flawed schema and design its constraints, then critique and redesign a schema whose flaws only sample data reveals.' },
 };
@@ -1384,14 +1356,14 @@ const BRIEFING = {
     examples: [['SELECT name FROM members', 'one column from the members table'], ['SELECT name, belt FROM members', 'two columns, separated by a comma'], ['SELECT * FROM classes', 'every column at once']],
   },
   blue: {
-    cmds: [['WHERE', 'keep only rows that pass a test'], ['= != < > <= >=', 'compare values'], ['AND / OR / NOT', 'combine conditions'], ['IN (\u2026)', 'match any value in a list'], ['BETWEEN \u2026 AND \u2026', 'match a range'], ['LIKE', 'text pattern; % = anything']],
+    cmds: [['WHERE', 'keep only rows that pass a test'], ['= != < > <= >=', 'compare values'], ['AND / OR / NOT', 'combine conditions'], ['( … )', 'group AND/OR logic; AND binds tighter than OR'], ['IN (\u2026)', 'match any value in a list'], ['BETWEEN \u2026 AND \u2026', 'match a range'], ['LIKE', 'text pattern; % = anything']],
     ties: 'WHERE slots in right after FROM. Everything from white belt still applies \u2014 you\u2019re just filtering the rows before they come back.',
-    examples: [["SELECT name FROM members WHERE belt = 'white'", 'one condition'], ["SELECT name FROM members WHERE belt = 'blue' AND age < 30", 'two conditions with AND'], ["SELECT name FROM members WHERE name LIKE 'M%'", 'names starting with M']],
+    examples: [["SELECT name FROM members WHERE belt = 'white'", 'one condition'], ["SELECT name FROM members WHERE belt = 'blue' AND age < 30", 'two conditions with AND'], ["SELECT name FROM members WHERE (belt = 'blue' OR belt = 'purple') AND age < 35", 'parentheses make OR happen before the AND filter'], ["SELECT name FROM members WHERE name LIKE 'M%'", 'names starting with M']],
   },
   purple: {
     cmds: [['ORDER BY', 'sort the results by a column'], ['ASC / DESC', 'low\u2192high (default) or high\u2192low'], ['LIMIT', 'keep only the first N rows'], ['DISTINCT', 'remove duplicate rows']],
     ties: 'These run <i>after</i> WHERE has filtered. The rule that trips people up: <b>sort first, then cut</b> \u2014 \u201ctop 3 oldest\u201d only works because ORDER BY happens before LIMIT.',
-    examples: [['SELECT name, age FROM members ORDER BY age DESC', 'oldest first'], ['SELECT name, age FROM members ORDER BY age DESC LIMIT 3', 'the 3 oldest'], ['SELECT DISTINCT belt FROM members', 'each belt once']],
+    examples: [['SELECT name, age FROM members ORDER BY age DESC', 'oldest first'], ['SELECT name, age FROM members ORDER BY age DESC LIMIT 3', 'the 3 oldest'], ['SELECT name, monthly_fee, age FROM members ORDER BY monthly_fee DESC, name ASC', 'multi-column sort: fee first, name breaks ties'], ['SELECT DISTINCT belt FROM members', 'each belt once']],
   },
   brown: {
     cmds: [['COUNT(*)', 'how many rows'], ['SUM / AVG', 'add up / average a column'], ['MIN / MAX', 'smallest / largest value'], ['GROUP BY', 'split rows into buckets first'], ['HAVING', 'filter the buckets afterwards']],
@@ -1399,19 +1371,20 @@ const BRIEFING = {
     examples: [['SELECT COUNT(*) FROM members', 'count all members'], ['SELECT belt, COUNT(*) FROM members GROUP BY belt', 'count per belt'], ['SELECT belt, COUNT(*) AS n FROM members GROUP BY belt HAVING COUNT(*) > 1', 'only belts with 2+ members']],
   },
   black: {
-    cmds: [['(SELECT \u2026)', 'a query inside a query \u2014 its result feeds the outer one'], ['UNION / INTERSECT / EXCEPT', 'combine, overlap or subtract two row sets'], ['WITH name AS (\u2026)', 'a CTE \u2014 name a subresult, then query it'], ['RANK() OVER (PARTITION BY \u2026)', 'rank rows within groups without collapsing them'], ['LAG / LEAD', 'read the previous / next row\u2019s value'], ['CASE WHEN \u2026 END', 'pick a value per row']],
-    ties: 'Everything from earlier belts still applies \u2014 these tools just let one query feed another. A subquery or CTE is a full SELECT; a window function is an aggregate that keeps the rows. Degrees 1\u20136 build up one tool at a time, then the capstone combines them.',
-    examples: [['SELECT name FROM members WHERE age > (SELECT AVG(age) FROM members)', 'subquery: older than the average'], ['WITH t AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id) SELECT m.name, t.total FROM members m INNER JOIN t ON m.member_id = t.member_id', 'CTE: totals, then a join against them'], ['SELECT name, belt, RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members', 'window: rank inside each belt']],
+    1: { cmds: [['INNER JOIN … ON', 'match rows from two tables on a key'], ['table aliases', '<code>attendance a</code> keeps long joins readable'], ['LEFT JOIN', 'keep every left-side row, even without a match'], ['IS NULL', 'find missing matches after a LEFT JOIN'], ['COALESCE(x, 0)', 'turn NULL into a clean fallback'], ['UNION / UNION ALL', 'stack SELECT results; ALL keeps duplicates']], ties: 'Black starts by making rows meet. White through brown shaped one table; degree 1 combines tables, spots missing attendance with NULL, and stacks compatible result sets. Aggregates such as <code>SUM</code> skip NULLs, so wrap the final result with <code>COALESCE</code> when zero is the honest answer.', examples: [['SELECT m.name, a.sessions FROM attendance a INNER JOIN members m ON a.member_id = m.member_id', 'join attendance to its member'], ['SELECT members.name FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL', 'anti-join: members with no attendance'], ['SELECT belt FROM members UNION ALL SELECT discipline FROM classes', 'stack two one-column lists, keeping duplicates']] },
+    2: { cmds: [['subquery in WHERE', 'let an inner SELECT supply the comparison value'], ['correlated subquery', 'the inner query references the current outer row'], ['IN (SELECT …)', 'keep rows whose key appears in an inner result'], ['NOT IN (SELECT …)', 'keep rows whose key is absent from an inner result'], ['INTERSECT', 'set overlap: rows present in both SELECTs'], ['EXCEPT', 'set difference: rows present only in the first SELECT']], ties: 'Degree 2 keeps one query feeding another, but now you choose the shape: scalar subqueries for values, correlated subqueries for per-row checks, or set operators for overlap and difference. Equivalence table: <code>IN (SELECT …)</code> ↔ <code>INTERSECT</code>; <code>NOT IN (SELECT …)</code> ↔ <code>EXCEPT</code>.', examples: [['SELECT name, age FROM members WHERE age > (SELECT AVG(age) FROM members)', 'scalar subquery: compare to the dojo average'], ['SELECT name FROM classes WHERE (SELECT COUNT(*) FROM attendance WHERE attendance.class_id = classes.class_id) > 1', 'correlated: inner attendance rows depend on the outer class'], ['SELECT member_id FROM members EXCEPT SELECT member_id FROM attendance', 'same idea as NOT IN: members missing from attendance']] },
+    3: { cmds: [['WITH name AS (…)','name a subresult before the main SELECT'], ['multi-CTE chain', 'separate CTEs with commas'], ['CTE scope', 'the name exists only for the following statement'], ['join a CTE', 'treat the named result like a small table']], ties: 'After subqueries, CTEs give the same power a cleaner stance: name the intermediate step, then query it. Use comma-chains when the second named result depends on the first.', examples: [['WITH totals AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id) SELECT * FROM totals', 'one named subresult'], ['WITH a AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), b AS (SELECT AVG(total) AS avg_total FROM a) SELECT a.member_id, a.total FROM a, b WHERE a.total > b.avg_total', 'multi-CTE comma-chain'], ['WITH t AS (SELECT class_id, SUM(sessions) AS total FROM attendance GROUP BY class_id) SELECT c.name, t.total FROM classes c INNER JOIN t ON c.class_id = t.class_id', 'join a CTE back to base data']] },
+    4: { cmds: [['OVER (…)','compute across related rows without collapsing them'], ['PARTITION BY', 'restart the window inside each group'], ['ORDER BY inside OVER', 'define the sequence used by the window'], ['RANK', 'ties share a rank and leave gaps'], ['DENSE_RANK', 'ties share a rank without gaps'], ['ROW_NUMBER', 'unique 1, 2, 3 sequence, even through ties']], ties: 'Degree 4 keeps every row on the mat. Unlike GROUP BY, a window function adds a per-row calculation beside the original detail.', examples: [['SELECT name, belt, RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members', 'same-age ties share rank and skip numbers'], ['SELECT name, belt, DENSE_RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members', 'ties share rank without gaps'], ['SELECT name, belt, ROW_NUMBER() OVER (PARTITION BY belt ORDER BY age, member_id) AS seq FROM members', 'one deterministic sequence number per belt']] },
+    5: { cmds: [['LAG(col)', 'read the previous row in the window order'], ['LEAD(col)', 'read the next row in the window order'], ['SUM(…) OVER (ORDER BY …)', 'running aggregate: each row sees all earlier rows in order'], ['PARTITION BY with running totals', 'restart the running line per group'], ['frame', 'the slice of rows visible to a window function']], ties: 'Degree 5 turns window order into motion. <code>SUM(…) OVER (ORDER BY …)</code> is a running aggregate: row one sees row one, row two sees rows one and two, and so on unless a PARTITION restarts the count.', examples: [['SELECT member_id, sessions, LAG(sessions) OVER (ORDER BY sessions) AS prev_sessions FROM attendance', 'compare each row to the previous session count'], ['SELECT member_id, sessions, LEAD(sessions) OVER (ORDER BY sessions) AS next_sessions FROM attendance', 'peek at the next row'], ['SELECT member_id, sessions, SUM(sessions) OVER (ORDER BY member_id) AS running_sessions FROM attendance', 'running total in member_id order']] },
+    6: { cmds: [['CASE WHEN … THEN … ELSE … END', 'label or branch per row'], ['combine tools', 'join, group, CTE, window, and CASE in one query'], ['derived category', 'turn raw numbers into readable buckets'], ['capstone habit', 'build one clear layer at a time']], ties: 'The black capstone is combination work. You already know each move; degree 6 asks you to choose the clean layer order and use <code>CASE</code> to make the output speak.', examples: [['SELECT name, CASE WHEN age >= 35 THEN \'senior\' ELSE \'adult\' END AS age_group FROM members', 'label rows with CASE'], ['WITH totals AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id) SELECT m.name, CASE WHEN totals.total >= 20 THEN \'high\' ELSE \'steady\' END AS load FROM members m INNER JOIN totals ON m.member_id = totals.member_id', 'CTE plus CASE'], ['SELECT name, belt, RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members', 'combine row detail with ranking']] },
   },
   coral: {
-    cmds: [['WITH RECURSIVE', 'a CTE that refers to itself — build sequences and walk hierarchies'], ['UNION ALL (in a recursive CTE)', 'joins the seed row to each new generation'], ['EXPLAIN QUERY PLAN', 'ask SQLite how it will run a query, before running it'], ['SCAN vs SEARCH', 'read every row, or jump straight to matches via an index'], ['BEGIN / COMMIT / ROLLBACK', 'group changes so they all apply, or none do'], ['isolation level', 'how far one transaction is shielded from another’s uncommitted work']],
-    ties: 'Earlier belts were about getting the <i>right rows</i>. Coral is about the two things that matter once queries are correct: <b>speed</b> (how the engine plans a query, and how an index turns a full scan into a direct lookup) and <b>safety</b> (wrapping changes in a transaction so a half-finished update can never be left behind). A recursive CTE extends the <code>WITH</code> you met at black belt by letting the CTE reference itself.',
-    examples: [['WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 5) SELECT n FROM seq', 'recursion: generate the numbers 1 to 5'], ["EXPLAIN QUERY PLAN SELECT name FROM members WHERE belt = 'blue'", 'the plan: SCAN members — no index, every row is read'], ['BEGIN; UPDATE members SET monthly_fee = 70 WHERE member_id = 1; ROLLBACK;', 'the fee change is undone — ROLLBACK discards the whole transaction']],
+    7: { cmds: [['WITH RECURSIVE', 'a CTE that refers to itself'], ['seed SELECT', 'the starting row or rows'], ['recursive SELECT', 'the next generation'], ['UNION ALL', 'append each generation to the working set'], ['EXPLAIN QUERY PLAN', 'inspect SCAN, SEARCH, and temp B-tree choices'], ['index', 'a structure that lets the engine jump to matching rows']], ties: 'Coral moves from writing correct SQL to understanding how the engine walks. Recursive CTEs repeat a pattern safely; query plans show whether SQLite scans the whole mat or searches straight to the grip.', examples: [['WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 5) SELECT n FROM seq', 'generate 1 through 5'], ["EXPLAIN QUERY PLAN SELECT name FROM members WHERE belt = 'blue'", 'read the plan before chasing performance'], ['EXPLAIN QUERY PLAN SELECT name FROM members WHERE member_id = 4', 'primary-key lookup should be a SEARCH']] },
+    8: { cmds: [['BEGIN / COMMIT', 'start a transaction and make its changes durable'], ['ROLLBACK', 'undo the transaction'], ['SAVEPOINT / ROLLBACK TO', 'undo back to a checkpoint without closing the transaction'], ['READ UNCOMMITTED', 'weakest isolation; dirty reads may be allowed'], ['READ COMMITTED', 'prevents dirty reads'], ['REPEATABLE READ / SERIALIZABLE', 'stronger levels that reduce anomalies']], ties: 'Degree 8 is safety under pressure. The four common isolation levels are <b>READ UNCOMMITTED</b>, <b>READ COMMITTED</b>, <b>REPEATABLE READ</b>, and <b>SERIALIZABLE</b>; they exist to control anomalies such as dirty reads, non-repeatable reads, and lost updates.', examples: [['BEGIN; UPDATE members SET monthly_fee = 70 WHERE member_id = 1; COMMIT;', 'all-or-nothing write that persists'], ['BEGIN; SAVEPOINT fee_try; UPDATE members SET monthly_fee = 0 WHERE member_id = 1; ROLLBACK TO fee_try; COMMIT;', 'undo only the work after the savepoint'], ['ROLLBACK', 'discard uncommitted changes when the attempt goes wrong']] },
   },
   red: {
-    cmds: [['CREATE TABLE', 'define a table: its columns and their types'], ['PRIMARY KEY', 'the column(s) that uniquely identify a row'], ['FOREIGN KEY … REFERENCES', 'force a column to match a real row in another table'], ['CHECK (…)', 'reject any row that fails a condition'], ['NOT NULL', 'a column that must always have a value'], ['normalization (1NF–3NF)', 'store every fact once, in the right table']],
-    ties: 'Every earlier belt <i>queried</i> a schema someone else designed. Red belt is designing it well: splitting a flawed table so each fact lives in one place (<b>normalization</b>), then guarding it with keys and <code>CHECK</code>s so bad data can’t get in. You’ll write <code>CREATE TABLE</code> statements and be graded on the <b>shape</b> of the schema — its tables, keys and constraints — not on a query result.',
-    examples: [['CREATE TABLE belts (belt_id INTEGER PRIMARY KEY, belt TEXT NOT NULL)', 'a table with a primary key and a required column'], ['FOREIGN KEY (belt_id) REFERENCES belts (belt_id)', 'link a member row to a real belt'], ['age INTEGER CHECK (age > 0)', 'a constraint that rejects impossible ages']],
+    9: { cmds: [['INTEGER / TEXT / REAL', 'basic column types for ids, labels, and numeric values'], ['PRIMARY KEY', 'the row identity'], ['PRIMARY KEY (a, b)', 'composite key syntax across two columns'], ['FOREIGN KEY … REFERENCES', 'enforce that a referenced parent row exists'], ['junction table', 'model many-to-many relationships'], ['surrogate vs natural key', 'synthetic stable id vs real-world unique value']], ties: 'Red begins where queries end: table design. Choose types, keys, and relationships so the schema prevents bad shapes before any SELECT has to clean them up.', examples: [['CREATE TABLE attendance (member_id INTEGER, class_id INTEGER, sessions INTEGER, PRIMARY KEY (member_id, class_id))', 'composite primary key on a junction table'], ['CREATE TABLE members (member_id INTEGER PRIMARY KEY, email TEXT, monthly_fee REAL)', 'surrogate id plus typed columns'], ['FOREIGN KEY (class_id) REFERENCES classes (class_id)', 'child row must point to a real class']] },
+    10: { cmds: [['1NF', 'one value per cell; no repeating lists'], ['2NF', 'non-key facts depend on the whole composite key'], ['3NF', 'non-key facts depend on the key, not another non-key fact'], ['update anomaly', 'repeated facts can disagree'], ['insertion anomaly', 'one fact cannot be added without inventing another'], ['deletion anomaly', 'deleting one row accidentally erases a separate fact']], ties: 'The final degree is schema critique. Normalization is the discipline of asking where each fact truly lives, then splitting tables so each fact is stored once and referenced cleanly.', examples: [['members(member_id, name, phones)', '1NF smell: phones should become child rows'], ['attendance(member_id, class_id, class_name, sessions)', '2NF smell: class_name depends on class_id only'], ['classes(class_id, instructor, instructor_phone)', '3NF smell: phone depends on instructor, not class']] },
   },
 };
 const BELT_SUMMARY = {
@@ -1419,17 +1392,19 @@ const BELT_SUMMARY = {
   blue:  'WHERE is a sieve: the database tests each row and drops the ones that fail. <b>AND</b> needs all tests true, <b>OR</b> needs one. <b>IN</b>, <b>BETWEEN</b> and <b>LIKE</b> are shorthands for tests you could write the long way.',
   purple:'They run in a fixed order: <b>ORDER BY</b> arranges the rows, then <b>LIMIT</b> slices the top N. That sequence is why \u201ctop 3 oldest\u201d works. <b>DISTINCT</b> collapses identical rows into one.',
   brown: '<b>GROUP BY</b> sorts rows into buckets that share a value; an aggregate then crushes each bucket to a single number. <b>WHERE</b> filters rows before grouping; <b>HAVING</b> filters the buckets after.',
-  black: 'A <b>subquery</b> or <b>CTE</b> is a complete query whose result feeds another; <b>set operators</b> combine whole row sets; a <b>window function</b> computes across rows <i>without</i> collapsing them \u2014 <code>RANK() OVER (PARTITION BY \u2026)</code> is GROUP BY\u2019s keep-the-rows cousin.',
+  black: 'Black belt starts by joining tables and handling missing rows with <b>LEFT JOIN</b>, <b>IS NULL</b>, <b>COALESCE</b>, and <b>UNION</b>. Then it layers subqueries with <b>INTERSECT/EXCEPT</b>, CTEs, ranking windows, <b>LAG/LEAD</b>, running totals, and capstone <b>CASE</b> combinations.',
   coral: 'A <b>recursive CTE</b> feeds its own output back in to build sequences and hierarchies; <b>EXPLAIN QUERY PLAN</b> reveals whether the engine does a full <code>SCAN</code> or an indexed <code>SEARCH</code>; a <b>transaction</b> (<code>BEGIN \u2026 COMMIT</code>) makes a group of changes all-or-nothing, and the <b>isolation level</b> decides what concurrent transactions can see.',
   red:   'Good design stores every fact <b>once</b>: <b>normalization</b> splits a flawed table so a repeated value (a belt\u2019s rank, an instructor\u2019s phone) lives in one place, linked back by a <b>FOREIGN KEY</b>. A <b>PRIMARY KEY</b> gives each row a stable identity; <b>CHECK</b> and <b>NOT NULL</b> constraints reject impossible data at the source \u2014 so the schema itself, not hopeful application code, keeps the data honest.',
 };
 
 /* ===== Clause order reference ===== */
 const RUN_ORDER = [
-  ['FROM / JOIN', 'combine tables', 'white'],
+  ['WITH', 'build named subresults first', 'black'],
+  ['FROM / JOIN', 'combine tables', 'black'],
   ['WHERE', 'filter rows', 'blue'],
   ['GROUP BY', 'bucket rows', 'brown'],
   ['HAVING', 'filter buckets', 'brown'],
+  ['WINDOW functions', 'compute over grouped/filtered rows', 'black'],
   ['SELECT', 'choose columns', 'white'],
   ['ORDER BY', 'sort', 'purple'],
   ['LIMIT', 'trim to N', 'purple'],
@@ -1454,7 +1429,7 @@ function persist() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 2,
-      blackV2: true,   // black progress is for the Phase 5a curriculum (see loadSaved migration)
+      blackV3: true,   // black degrees 1–2 restructured: joins/null/union + subqueries/intersect/except (see loadSaved migration)
       xp: state.xp,
       solved: state.solved,
       m: state.m,
@@ -1485,11 +1460,11 @@ function loadSaved() {
     if (Array.isArray(d.history)) state.history = d.history;
     if (d.streak && typeof d.streak === 'object') state.streak = d.streak;
     if (d.ui && typeof d.ui === 'object') state.ui = d.ui;
-    /* One-time migration (Phase 5a): black's ladder was replaced — the old
-       20-exercise JOIN ladder became the 60-exercise advanced curriculum, so
-       saved black#N entries point at different content. Clear black progress
-       once; persist() then stamps blackV2 so new black progress is kept. */
-    if (!d.blackV2) {
+    /* One-time migration (black V3): degrees 1–2 were restructured — degree 1 is now
+       joins/NULL/UNION and degree 2 is subqueries + INTERSECT/EXCEPT, so saved black#N
+       entries point at different content. Clear black progress once (V2 users included);
+       persist() then stamps blackV3 so new black progress is kept. */
+    if (!d.blackV3) {
       Object.keys(state.solved).forEach(function (k) { if (k.indexOf('black#') === 0) delete state.solved[k]; });
       if (state.ui && state.ui.marksShown) delete state.ui.marksShown.black;
       if (state.stats && state.stats.byBelt) delete state.stats.byBelt.black;
@@ -1592,9 +1567,9 @@ function renderTask() {
   $('#kicker').textContent = meta.kicker;
   $('#mod-title').textContent = meta.title;
   $('#mod-intro').innerHTML = meta.intro;
-  // Random drills only exist for belts with generative SQL templates (white–black).
-  // Coral/Red are recursive/reasoning/schema content, so hide the button there.
-  const hasRandom = !!(window.SQLGen && SQLGen.GEN && SQLGen.GEN[b]);
+  // Random drills use legacy generators for stripe belts and resolved ladders for degree belts.
+  var hasRandom = (BELT_CONFIG[b] && BELT_CONFIG[b].unit === 'degree') ? !!(state.ladders[b] &&
+state.ladders[b].length) : !!(window.SQLGen && SQLGen.GEN && SQLGen.GEN[b]);
   if ($('#random-btn')) $('#random-btn').classList.toggle('hidden', !hasRandom);
 
   // ladder strip (grouped by tier), or random banner
@@ -1631,6 +1606,7 @@ function renderTask() {
   }
 
   const ex = curEx();
+  maybeDegreeBriefing();
   $('#task-num').textContent = state.mode === 'random' ? 'Random drill' : ('Challenge ' + (state.t + 1) + ' of ' + ladder().length);
   $('#task-tier').innerHTML = ex.degree
     ? 'degree ' + ex.degree + (ex.concept ? ' \u00b7 ' + ex.concept : '')
@@ -1979,6 +1955,7 @@ function showExplain() {
     '<button id="copy-sol" class="mini-btn">Copy into editor</button></div>';
   html += '<div class="ex-block"><div class="ex-h">Why it works \u2014 step by step (this is the order SQL actually runs)</div><ol class="ex-steps">' +
     steps.map(function (s) { return '<li><span class="step-kw">' + s.k + '</span> ' + s.t + '</li>'; }).join('') + '</ol></div>';
+  if (ex.explain) html += '<div class="ex-block"><div class="ex-h">Why</div><div class="mcq-explain">' + ex.explain + '</div></div>';
   const p = $('#explain-panel'); p.innerHTML = html; p.classList.remove('hidden');
   if (typeof highlightSQLCode === 'function') highlightSQLCode(p);
   state.revealed = true;
@@ -2037,7 +2014,7 @@ function fetchPersonalReveal(ex) {
 function goBelt(i) {
   state.m = i; state.mode = 'ladder'; state.t = firstUnsolved(BELTS[i]); resetAttempt();
   renderAll(); clearEditor();
-  if (!state.briefingSeen[BELTS[i]]) showBriefing();
+  if (!state.briefingSeen[briefingKey(BELTS[i])]) showBriefing();
 }
 function firstUnsolved(b) { const idx = state.ladders[b].findIndex(function (_, i) { return !state.solved[key(b, i)]; }); return idx < 0 ? 0 : idx; }
 function nextTask() {
@@ -2049,6 +2026,23 @@ function nextTask() {
 }
 function newRandom() {
   const b = belt();
+  var cfg = BELT_CONFIG[b], degreeBelt = cfg && cfg.unit === 'degree';
+  if (degreeBelt) {
+    var d = currentDegree(b);
+    var eligible = (state.ladders[b] || []).filter(function (e) {
+      return e && e.degree <= d && e.type !== 'mcq' && e.type !== 'schema';
+    });
+    if (!eligible.length) {
+      state.mode = 'ladder'; renderTask();
+      showResult(null, 'Random drills aren’t available on the ' + b + ' belt — its challenges are hand-crafted. Work the ladder instead.', 'warn');
+      return;
+    }
+    state.randomEx = Object.assign({}, eligible[Math.floor(Math.random() * eligible.length)]);
+    state.mode = 'random'; resetAttempt(); clearEditor(); renderTask();
+    $('#explain-btn').classList.add('hidden');
+    $('#editor').focus();
+    return;
+  }
   if (!(window.SQLGen && SQLGen.GEN && SQLGen.GEN[b])) {   // no random templates for this belt (coral/red)
     state.mode = 'ladder'; renderTask();
     showResult(null, 'Random drills aren’t available on the ' + b + ' belt — its challenges are hand-crafted. Work the ladder instead.', 'warn');
@@ -2160,7 +2154,9 @@ function moduleSVG(b) {
 
 /* ===== Briefing overlay ===== */
 function showBriefing() {
-  const b = belt(), meta = BELT_META[b], br = BRIEFING[b];
+  const b = belt(), meta = BELT_META[b];
+  var d = briefingDegree(b); var br = (d==null) ? BRIEFING[b] : (BRIEFING[b] && BRIEFING[b][d]);
+  if (!br) return;
   $('#brief-belt').textContent = b + ' belt';
   $('#brief-belt').style.background = BELT_COLORS[b];
   $('#brief-belt').style.color = b === 'white' ? '#222' : '#fff';
@@ -2175,7 +2171,14 @@ function showBriefing() {
   $('#briefing-overlay').classList.remove('hidden');
   if (typeof highlightSQLCode === 'function') highlightSQLCode($('#briefing-overlay'));
 }
-function closeBriefing() { state.briefingSeen[belt()] = true; persist(); $('#briefing-overlay').classList.add('hidden'); $('#editor').focus(); }
+function briefingDegree(b){ var cfg = BELT_CONFIG[b];
+if (!cfg || cfg.unit !== 'degree') return null; var ex = (typeof curEx==='function') ? curEx() : null;
+return (ex && ex.degree) ? ex.degree : cfg.degLo; }
+function briefingKey(b){ var d = briefingDegree(b); return d==null ? b : (b + ':' + d); }
+function maybeDegreeBriefing(){ var b = belt(); if (!BELT_CONFIG[b]
+|| BELT_CONFIG[b].unit !== 'degree') return; var k = briefingKey(b); if (k && !state.briefingSeen[k]
+&& $('#briefing-overlay').classList.contains('hidden')) showBriefing(); }
+function closeBriefing() { state.briefingSeen[briefingKey(belt())] = true; persist(); $('#briefing-overlay').classList.add('hidden'); $('#editor').focus(); }
 
 /* ===== Promotion overlay ===== */
 function showPromotion() {
@@ -2327,6 +2330,8 @@ if ('serviceWorker' in navigator) {
     var cfg = BELT_CONFIG[b]; if (!cfg) return 0;
     return Math.max(0, Math.min(cfg.max, Math.floor(solvedIn(b) / cfg.every)));
   }
+  function currentDegree(b){ var cfg = BELT_CONFIG[b]; if (!cfg || cfg.unit !==
+'degree') return null; return Math.max(cfg.degLo, cfg.degLo + marksFor(b) - 1); }
   function targetComplete(b) { var cfg = BELT_CONFIG[b]; return !!cfg && solvedIn(b) >= cfg.size; }
   function rankBelt() {
     for (var i = 0; i < BELT_ORDER.length; i++) if (!targetComplete(BELT_ORDER[i])) return BELT_ORDER[i];
@@ -2337,7 +2342,7 @@ if ('serviceWorker' in navigator) {
     if (!cfg || cfg.unit === 'stripe') return n + ' stripe' + (n === 1 ? '' : 's');
     return n + ' degree' + (n === 1 ? '' : 's');
   }
-  window.marksFor = marksFor; window.rankBelt = rankBelt; window.solvedIn = solvedIn;
+  window.marksFor = marksFor; window.rankBelt = rankBelt; window.solvedIn = solvedIn; window.currentDegree = currentDegree;
   window.targetComplete = targetComplete;
 
   /* ---------- belt graphic (parameterized colour + stripes/degrees) ----------
@@ -2700,18 +2705,78 @@ if ('serviceWorker' in navigator) {
 
   var DEGREE_CONTENT = { black: [
 
-    /* ---------- degree 1 — subqueries (correlated & uncorrelated) ---------- */
+    /* ---------- degree 1 — joins · null · union ---------- */
     { degree: 1, entries: [
-      { kind: 'core', concept: 'subqueries', ex: {
+      { kind: 'core', concept: 'joins · null · union', ex: {
+        prompt: 'Show each attendance record as the <b>member name</b> and the <b>number of sessions</b>. Join <code>attendance</code> to <code>members</code> with <code>INNER JOIN … ON</code>.',
+        sol: 'SELECT members.name, attendance.sessions FROM attendance INNER JOIN members ON attendance.member_id = members.member_id',
+        explain: '<code>attendance</code> stores ids, not names. The join follows <code>attendance.member_id</code> to <code>members.member_id</code> so each session row can carry the member name beside it.' } },
+      { kind: 'core', concept: 'joins · null · union', ex: {
+        prompt: 'The same join, but give the tables <b>short aliases</b> <code>m</code> and <code>a</code>, and show only records with <b>more than 9 sessions</b> — member name and sessions.',
+        sol: 'SELECT m.name, a.sessions FROM attendance a INNER JOIN members m ON a.member_id = m.member_id WHERE a.sessions > 9',
+        explain: 'Aliases are just shorter table names for this query. <code>a</code> and <code>m</code> make the join readable, then <code>WHERE a.sessions &gt; 9</code> keeps only the harder-attended rows.' } },
+      { kind: 'core', concept: 'joins · null · union', ex: {
+        prompt: 'Which member has <b>never attended</b> any class? Use a <code>LEFT JOIN</code> from members to attendance and keep only the rows where the match <b>IS NULL</b>. Show the name.',
+        sol: 'SELECT members.name FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id WHERE attendance.member_id IS NULL',
+        explain: '<code>LEFT JOIN</code> keeps every member. Members with no attendance match get NULLs on the attendance side, so <code>attendance.member_id IS NULL</code> finds the never-attended row.' } },
+      { kind: 'core', concept: 'joins · null · union', ex: {
+        prompt: 'Show <b>every member’s name and total sessions</b>, showing <b>0 (not NULL)</b> for anyone who never attended. Use <code>LEFT JOIN</code>, <code>SUM</code> and <code>COALESCE(…, 0)</code>.',
+        sol: 'SELECT members.name, COALESCE(SUM(attendance.sessions), 0) AS total FROM members LEFT JOIN attendance ON members.member_id = attendance.member_id GROUP BY members.name',
+        explain: 'The left join keeps non-attenders in the roster. <code>SUM</code> has nothing to add for them, so it returns NULL; <code>COALESCE(..., 0)</code> turns that into the score you actually want to show.' } },
+      { kind: 'core', concept: 'joins · null · union', ex: {
+        prompt: 'Build <b>one combined single-column list</b> of every belt colour in members and every discipline offered — <b>no duplicates</b>. Stack the two SELECTs vertically with <code>UNION</code>.',
+        sol: 'SELECT belt FROM members UNION SELECT discipline FROM classes',
+        explain: '<code>UNION</code> stacks compatible SELECT results into one column and removes duplicates. Both SELECTs return one text column, so belts and disciplines can share the same output lane.' } },
+      { kind: 'gen', concept: 'joins · null · union', count: 3, make: function (rng) {
+        var o = dp(rng, [
+          ['classes.name, classes.day', 'class name and the day it runs', 'classes', 'attendance.class_id = classes.class_id'],
+          ['classes.instructor, attendance.sessions', 'instructor and the number of sessions', 'classes', 'attendance.class_id = classes.class_id'],
+          ['members.name, members.belt', 'member name and their belt', 'members', 'attendance.member_id = members.member_id']
+        ]);
+        return {
+          prompt: 'Show each attendance record as the <b>' + o[1] + '</b>. Use <code>INNER JOIN … ON</code>.',
+          sol: 'SELECT ' + o[0] + ' FROM attendance INNER JOIN ' + o[2] + ' ON ' + o[3],
+          explain: 'The attendance row carries the foreign key. The join follows that key into <code>' + o[2] + '</code> so each attendance record can show the requested detail.'
+        };
+      } },
+      { kind: 'gen', concept: 'joins · null · union', count: 2, make: function (rng) {
+        var keep = dp(rng, ['UNION', 'UNION ALL']);
+        var dedup = keep === 'UNION';
+        return {
+          prompt: 'Combine <b>every member’s belt</b> with <b>every class’s discipline</b> into one column, ' + (dedup ? '<b>removing duplicates</b> with <code>UNION</code>' : '<b>keeping duplicates</b> with <code>UNION ALL</code>') + '.',
+          sol: 'SELECT belt FROM members ' + keep + ' SELECT discipline FROM classes',
+          explain: '<code>' + keep + '</code> stacks the two one-column SELECTs. Use plain <code>UNION</code> to de-duplicate, and <code>UNION ALL</code> when duplicate values should stay visible.'
+        };
+      } },
+    ] },
+
+    /* ---------- degree 2 — subqueries · intersect · except ---------- */
+    { degree: 2, entries: [
+      { kind: 'core', concept: 'subqueries · intersect · except', ex: {
         prompt: 'Show the <b>name and age</b> of members <b>older than the dojo’s average age</b>. Use a <b>subquery</b> — no hard-coded numbers.',
-        sol: 'SELECT name, age FROM members WHERE age > (SELECT AVG(age) FROM members)' } },
-      { kind: 'core', concept: 'subqueries', ex: {
+        sol: 'SELECT name, age FROM members WHERE age > (SELECT AVG(age) FROM members)',
+        explain: 'The inner query calculates the dojo average once. The outer query compares each member age to that value, so no hard-coded number can go stale.' } },
+      { kind: 'core', concept: 'subqueries · intersect · except', ex: {
+        prompt: 'For every class show its <b>name</b> and its <b>number of attendance records</b> — computed with a <b>correlated subquery</b> in the SELECT list (the inner query references the outer class row).',
+        sol: 'SELECT name, (SELECT COUNT(*) FROM attendance WHERE attendance.class_id = classes.class_id) AS records FROM classes',
+        explain: 'This is correlated because the inner query reads the current outer <code>classes.class_id</code>. Each class row gets its own count of matching attendance records.' } },
+      { kind: 'core', concept: 'subqueries · intersect · except', ex: {
         prompt: 'Show the <b>names</b> of members who have <b>attended at least one class</b> — using <code>IN</code> with a subquery on attendance, not a join.',
-        sol: 'SELECT name FROM members WHERE member_id IN (SELECT member_id FROM attendance)' } },
-      { kind: 'core', concept: 'subqueries', ex: {
-        prompt: 'For every class show its <b>name</b> and its <b>number of attendance records</b> — computed with a <b>correlated subquery</b> in the SELECT list.',
-        sol: 'SELECT name, (SELECT COUNT(*) FROM attendance WHERE attendance.class_id = classes.class_id) AS records FROM classes' } },
-      { kind: 'gen', concept: 'subqueries', count: 4, make: function (rng) {
+        sol: 'SELECT name FROM members WHERE member_id IN (SELECT member_id FROM attendance)',
+        explain: 'The subquery returns the set of member ids that appear in attendance. <code>IN</code> keeps members whose id is in that set, which means they attended at least once.' } },
+      { kind: 'core', concept: 'subqueries · intersect · except', ex: {
+        prompt: 'The <b>same members you just found with <code>IN (SELECT …)</code></b> — now express it as a set: which <b>member_id</b>s appear in <b>both</b> members and attendance? Use <code>INTERSECT</code>.',
+        sol: 'SELECT member_id FROM members INTERSECT SELECT member_id FROM attendance',
+        explain: '<code>INTERSECT</code> returns only ids present in both SELECTs. It is the set-operator version of asking which member ids from members also appear in attendance.' } },
+      { kind: 'core', concept: 'subqueries · intersect · except', ex: {
+        prompt: 'Show the <b>name</b> of any member who has <b>never attended</b> a class — using <code>NOT IN</code> with a subquery on attendance.',
+        sol: 'SELECT name FROM members WHERE member_id NOT IN (SELECT member_id FROM attendance)',
+        explain: 'The inner query lists everyone who has attendance. <code>NOT IN</code> keeps the members outside that list, which lands on the never-attended member.' } },
+      { kind: 'core', concept: 'subqueries · intersect · except', ex: {
+        prompt: 'The <b>same question you just answered with <code>NOT IN</code></b> — now as a set difference: which <b>member_id</b> is in members but <b>missing entirely</b> from attendance? Use <code>EXCEPT</code>.',
+        sol: 'SELECT member_id FROM members EXCEPT SELECT member_id FROM attendance',
+        explain: '<code>EXCEPT</code> subtracts the second result from the first. Starting with all member ids and subtracting attended ids leaves only members missing from attendance.' } },
+      { kind: 'gen', concept: 'subqueries · intersect · except', count: 3, make: function (rng) {
         var col = dp(rng, ['age', 'monthly_fee']);
         var fcol = col === 'age' ? 'age' : 'monthly fee';
         var opts = [['AVG', '<', 'below the dojo’s average'], ['MIN', '>', 'above the lowest'], ['MAX', '=', 'equal to the highest']];
@@ -2719,56 +2784,17 @@ if ('serviceWorker' in navigator) {
         var o = dp(rng, opts);
         return {
           prompt: 'Show the <b>name and ' + fcol + '</b> of members whose ' + fcol + ' is <b>' + o[2] + ' ' + fcol + '</b>. Use a <b>subquery</b>, not a hard-coded number.',
-          sol: 'SELECT name, ' + col + ' FROM members WHERE ' + col + ' ' + o[1] + ' (SELECT ' + o[0] + '(' + col + ') FROM members)'
+          sol: 'SELECT name, ' + col + ' FROM members WHERE ' + col + ' ' + o[1] + ' (SELECT ' + o[0] + '(' + col + ') FROM members)',
+          explain: 'The inner SELECT calculates the comparison value from live dojo data. The outer query keeps members whose <code>' + col + '</code> passes that comparison.'
         };
       } },
-      { kind: 'gen', concept: 'subqueries', count: 3, make: function (rng) {
-        var t = dp(rng, ['never', 'discipline', 'correlated']);
-        if (t === 'never') return {
-          prompt: 'Show the <b>name</b> of any member who has <b>never attended</b> a class — using <code>NOT IN</code> with a subquery.',
-          sol: 'SELECT name FROM members WHERE member_id NOT IN (SELECT member_id FROM attendance)' };
-        if (t === 'discipline') { var d = dp(rng, ['BJJ', 'Judo', 'Wrestling']); return {
-          prompt: 'Show the <b>names</b> of members who attended a <b>' + d + '</b> class. Use <b>nested subqueries</b> (attendance filtered by class) — no joins.',
-          sol: "SELECT name FROM members WHERE member_id IN (SELECT member_id FROM attendance WHERE class_id IN (SELECT class_id FROM classes WHERE discipline = '" + d + "'))" }; }
-        return {
-          prompt: 'Show every member’s <b>name</b> and their <b>total sessions</b> — 0 if they never attended — via a <b>correlated subquery</b> wrapped in <code>COALESCE</code>.',
-          sol: 'SELECT name, COALESCE((SELECT SUM(sessions) FROM attendance WHERE attendance.member_id = members.member_id), 0) AS total FROM members' };
-      } },
-    ] },
-
-    /* ---------- degree 2 — set operations ---------- */
-    { degree: 2, entries: [
-      { kind: 'core', concept: 'set operations', ex: {
-        prompt: 'Build <b>one combined list</b> (a single column) of every belt colour in members and every discipline offered — <b>no duplicates</b>. Use <code>UNION</code>.',
-        sol: 'SELECT belt FROM members UNION SELECT discipline FROM classes' } },
-      { kind: 'core', concept: 'set operations', ex: {
-        prompt: 'The same combined list, but <b>keeping duplicates</b>: every member’s belt value plus every class’s discipline. Use <code>UNION ALL</code>.',
-        sol: 'SELECT belt FROM members UNION ALL SELECT discipline FROM classes' } },
-      { kind: 'core', concept: 'set operations', ex: {
-        prompt: 'Which <b>member_id</b> values appear in <b>both</b> the members table and the attendance table? Use <code>INTERSECT</code>.',
-        sol: 'SELECT member_id FROM members INTERSECT SELECT member_id FROM attendance' } },
-      { kind: 'core', concept: 'set operations', ex: {
-        prompt: 'Which <b>member_id</b> is in members but <b>missing entirely</b> from attendance? Use <code>EXCEPT</code>.',
-        sol: 'SELECT member_id FROM members EXCEPT SELECT member_id FROM attendance' } },
-      { kind: 'gen', concept: 'set operations', count: 3, make: function (rng) {
-        var a = dp(rng, [['age > 40', 'older than 40'], ['age < 25', 'younger than 25'], ['monthly_fee = 90', 'paying a 90 fee']]);
+      { kind: 'gen', concept: 'subqueries · intersect · except', count: 1, make: function (rng) {
         var d = dp(rng, ['BJJ', 'Judo', 'Wrestling']);
         return {
-          prompt: 'One de-duplicated list of people: <b>names of members ' + a[1] + '</b> together with the <b>instructors of ' + d + ' classes</b>. Use <code>UNION</code>.',
-          sol: 'SELECT name FROM members WHERE ' + a[0] + " UNION SELECT instructor FROM classes WHERE discipline = '" + d + "'"
+          prompt: 'Show the <b>names</b> of members who attended a <b>' + d + '</b> class. Use <b>nested subqueries</b> (attendance filtered by class) — no joins.',
+          sol: "SELECT name FROM members WHERE member_id IN (SELECT member_id FROM attendance WHERE class_id IN (SELECT class_id FROM classes WHERE discipline = '" + d + "'))",
+          explain: 'The deepest subquery finds class ids for the discipline, the middle subquery finds attendance for those classes, and the outer query turns those member ids into names.'
         };
-      } },
-      { kind: 'gen', concept: 'set operations', count: 3, make: function (rng) {
-        var op = dp(rng, ['INTERSECT', 'EXCEPT']);
-        var c = dp(rng, [["belt = 'white'", 'white belts'], ['monthly_fee = 60', 'paying 60'], ['age < 30', 'under 30'], ['joined_year < 2020', 'joined before 2020']]);
-        if (op === 'INTERSECT') return {
-          prompt: 'Show the <b>member_id</b>s of members <b>' + c[1] + '</b> who also show up in attendance — use <code>INTERSECT</code> against the attendance table.',
-          sol: 'SELECT member_id FROM members WHERE ' + c[0] + ' INTERSECT SELECT member_id FROM attendance' };
-        // EXCEPT runs the other way round — "members EXCEPT attendance" always lands
-        // on the same single non-attender and would make the core answer pass here too.
-        return {
-          prompt: 'Show the <b>member_id</b>s of attendees who are <b>not</b> members <b>' + c[1] + '</b> — use <code>EXCEPT</code>, starting from the attendance table.',
-          sol: 'SELECT member_id FROM attendance EXCEPT SELECT member_id FROM members WHERE ' + c[0] };
       } },
     ] },
 
@@ -2776,26 +2802,31 @@ if ('serviceWorker' in navigator) {
     { degree: 3, entries: [
       { kind: 'core', concept: 'CTEs', ex: {
         prompt: 'Using a <b>CTE</b> named <code>totals</code> holding each member’s total sessions, show every attending member’s <b>name and total</b>.',
-        sol: 'WITH totals AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id) SELECT m.name, totals.total FROM members m INNER JOIN totals ON m.member_id = totals.member_id' } },
+        sol: 'WITH totals AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id) SELECT m.name, totals.total FROM members m INNER JOIN totals ON m.member_id = totals.member_id',
+        explain: 'The CTE names the per-member totals first. The main query then joins those totals back to members so the output can show names instead of only ids.' } },
       { kind: 'core', concept: 'CTEs', ex: {
         prompt: 'With a CTE of <b>total sessions per class</b>, show the <b>class name and total</b> for classes with <b>more than 20</b> total sessions.',
-        sol: 'WITH ct AS (SELECT class_id, SUM(sessions) AS total FROM attendance GROUP BY class_id) SELECT c.name, ct.total FROM classes c INNER JOIN ct ON c.class_id = ct.class_id WHERE ct.total > 20' } },
+        sol: 'WITH ct AS (SELECT class_id, SUM(sessions) AS total FROM attendance GROUP BY class_id) SELECT c.name, ct.total FROM classes c INNER JOIN ct ON c.class_id = ct.class_id WHERE ct.total > 20',
+        explain: '<code>ct</code> is the small summary table: one row per class with total sessions. After joining to class names, <code>WHERE ct.total &gt; 20</code> keeps only the busy classes.' } },
       { kind: 'core', concept: 'CTEs', ex: {
         prompt: 'Chain <b>two CTEs</b>: first each member’s total sessions, then the <b>average of those totals</b>. Show <b>name and total</b> for members whose total beats that average.',
-        sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), avg_t AS (SELECT AVG(total) AS a FROM mt) SELECT m.name, mt.total FROM members m INNER JOIN mt ON m.member_id = mt.member_id WHERE mt.total > (SELECT a FROM avg_t)' } },
+        sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), avg_t AS (SELECT AVG(total) AS a FROM mt) SELECT m.name, mt.total FROM members m INNER JOIN mt ON m.member_id = mt.member_id WHERE mt.total > (SELECT a FROM avg_t)',
+        explain: 'The first CTE builds member totals; the second CTE calculates the average of those totals. The final SELECT joins names and keeps totals above that CTE-derived average.' } },
       { kind: 'gen', concept: 'CTEs', count: 4, make: function (rng) {
         if (dp(rng, ['member', 'class']) === 'member') {
           var o = dp(rng, [['SUM', 'total sessions', [8, 12, 15]], ['MAX', 'highest single session count', [8, 10]], ['COUNT', 'number of attendance records', [1]]]);
           var v = dp(rng, o[2]);
           return {
             prompt: 'Using a CTE of each member’s <b>' + o[1] + '</b>, show the <b>name</b> and that value for members where it is <b>greater than ' + v + '</b>.',
-            sol: 'WITH t AS (SELECT member_id, ' + o[0] + '(sessions) AS v FROM attendance GROUP BY member_id) SELECT m.name, t.v FROM members m INNER JOIN t ON m.member_id = t.member_id WHERE t.v > ' + v };
+            sol: 'WITH t AS (SELECT member_id, ' + o[0] + '(sessions) AS v FROM attendance GROUP BY member_id) SELECT m.name, t.v FROM members m INNER JOIN t ON m.member_id = t.member_id WHERE t.v > ' + v,
+            explain: 'The CTE creates one summarized row per member. The main query joins names back in and filters the summarized value after it has been calculated.' };
         }
         var oc = dp(rng, [['SUM', 'total sessions', [20, 25, 45]], ['AVG', 'average sessions', [9, 12]]]); // thresholds straddle data points so each variant has a distinct result
         var vc = dp(rng, oc[2]);
         return {
           prompt: 'Using a CTE of each class’s <b>' + oc[1] + '</b>, show the <b>class name</b> and that value for classes where it is <b>greater than ' + vc + '</b>.',
-          sol: 'WITH t AS (SELECT class_id, ' + oc[0] + '(sessions) AS v FROM attendance GROUP BY class_id) SELECT c.name, t.v FROM classes c INNER JOIN t ON c.class_id = t.class_id WHERE t.v > ' + vc };
+          sol: 'WITH t AS (SELECT class_id, ' + oc[0] + '(sessions) AS v FROM attendance GROUP BY class_id) SELECT c.name, t.v FROM classes c INNER JOIN t ON c.class_id = t.class_id WHERE t.v > ' + vc,
+          explain: 'The CTE handles the class-level aggregate first. Once each class has a value, the outer SELECT can join the class name and keep only values above the threshold.' };
       } },
       { kind: 'gen', concept: 'CTEs', count: 3, make: function (rng) {
         var ent = dp(rng, [['member', 'members m', 'm.member_id = t.member_id', 'member_id'], ['class', 'classes c', 'c.class_id = t.class_id', 'class_id']]);
@@ -2806,7 +2837,8 @@ if ('serviceWorker' in navigator) {
           : dp(rng, [['MAX', 'highest', '='], ['MIN', 'lowest', '='], ['AVG', 'above-average', '>']]);
         return {
           prompt: 'Chain <b>two CTEs</b>: total sessions per ' + ent[0] + ', then the <b>' + mode[1] + ' total</b>. Show the <b>name and total</b> of the ' + ent[0] + (mode[2] === '=' ? '(s) hitting it exactly.' : 's beating it.'),
-          sol: 'WITH t AS (SELECT ' + ent[3] + ', SUM(sessions) AS total FROM attendance GROUP BY ' + ent[3] + '), x AS (SELECT ' + mode[0] + '(total) AS v FROM t) SELECT ' + alias + '.name, t.total FROM ' + ent[1] + ' INNER JOIN t ON ' + ent[2] + ' WHERE t.total ' + mode[2] + ' (SELECT v FROM x)'
+          sol: 'WITH t AS (SELECT ' + ent[3] + ', SUM(sessions) AS total FROM attendance GROUP BY ' + ent[3] + '), x AS (SELECT ' + mode[0] + '(total) AS v FROM t) SELECT ' + alias + '.name, t.total FROM ' + ent[1] + ' INNER JOIN t ON ' + ent[2] + ' WHERE t.total ' + mode[2] + ' (SELECT v FROM x)',
+          explain: 'The first CTE totals sessions. The second CTE calculates the target value from those totals, and the final query filters rows against that named target.'
         };
       } },
     ] },
@@ -2815,21 +2847,29 @@ if ('serviceWorker' in navigator) {
     { degree: 4, entries: [
       { kind: 'core', concept: 'window ranking', ex: {
         prompt: 'Rank <b>all members by age</b>, oldest first — show <b>name, age and the rank</b>. Use <code>RANK() OVER</code>.',
-        sol: 'SELECT name, age, RANK() OVER (ORDER BY age DESC) AS rnk FROM members' } },
+        sol: 'SELECT name, age, RANK() OVER (ORDER BY age DESC) AS rnk FROM members',
+        explain: '<code>RANK()</code> looks at the ordered member rows without grouping them. Oldest rows get rank 1, and ties would share a rank with a gap after them.' } },
       { kind: 'core', concept: 'window ranking', ex: {
         prompt: '<b>Within each belt</b>, rank members by age, oldest first — show <b>name, belt, age and the rank inside their belt</b>. Use <code>PARTITION BY</code>.',
-        sol: 'SELECT name, belt, age, RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members' } },
+        sol: 'SELECT name, belt, age, RANK() OVER (PARTITION BY belt ORDER BY age DESC) AS rnk FROM members',
+        explain: '<code>PARTITION BY belt</code> restarts the ranking inside each belt. The row stays visible, but the rank is computed against belt-mates only.' } },
       { kind: 'core', concept: 'window ranking', ex: {
         prompt: 'Rank members by <b>monthly fee</b>, highest first, using <code>DENSE_RANK</code> so ties share a rank with <b>no gaps</b> — show name, monthly_fee and the rank.',
-        sol: 'SELECT name, monthly_fee, DENSE_RANK() OVER (ORDER BY monthly_fee DESC) AS rnk FROM members' } },
-      { kind: 'gen', concept: 'window ranking', count: 4, make: function (rng) {
+        sol: 'SELECT name, monthly_fee, DENSE_RANK() OVER (ORDER BY monthly_fee DESC) AS rnk FROM members',
+        explain: '<code>DENSE_RANK</code> handles ties without leaving gaps. If two members share a fee, the next distinct fee gets the next rank number, not a skipped one.' } },
+      { kind: 'core', concept: 'window ranking', ex: {
+        prompt: 'Show <b>name, belt and a per-belt sequence number</b> (1, 2, 3 …), ordered by age within each belt (break ties by member_id). Use <code>ROW_NUMBER() OVER (PARTITION BY belt ORDER BY age, member_id)</code>.',
+        sol: 'SELECT name, belt, ROW_NUMBER() OVER (PARTITION BY belt ORDER BY age, member_id) AS seq FROM members',
+        explain: '<code>ROW_NUMBER</code> gives every row a unique sequence number. The partition restarts that sequence for each belt, and <code>member_id</code> makes tie-breaking deterministic.' } },
+      { kind: 'gen', concept: 'window ranking', count: 3, make: function (rng) {
         // sessions are tie-free inside every partition, so all three rank fns would
         // return identical values — fix RANK and vary partition x direction instead
         var part = dp(rng, [['class_id', 'class'], ['member_id', 'member']]);
         var dir = dp(rng, [['DESC', 'most sessions first'], ['ASC', 'fewest sessions first']]);
         return {
           prompt: 'For every attendance record show <b>member_id, class_id, sessions</b> and its <code>RANK</code> by sessions (' + dir[1] + ') <b>within its ' + part[1] + '</b>.',
-          sol: 'SELECT member_id, class_id, sessions, RANK() OVER (PARTITION BY ' + part[0] + ' ORDER BY sessions ' + dir[0] + ') AS rnk FROM attendance'
+          sol: 'SELECT member_id, class_id, sessions, RANK() OVER (PARTITION BY ' + part[0] + ' ORDER BY sessions ' + dir[0] + ') AS rnk FROM attendance',
+          explain: '<code>PARTITION BY ' + part[0] + '</code> restarts the ranking inside each ' + part[1] + '. The rows stay detailed; the rank is added beside them.'
         };
       } },
       { kind: 'gen', concept: 'window ranking', count: 3, make: function (rng) {
@@ -2843,7 +2883,8 @@ if ('serviceWorker' in navigator) {
         var fcol = col === 'monthly_fee' ? 'monthly fee' : (col === 'joined_year' ? 'joining year' : 'age');
         return {
           prompt: 'Rank every member by <b>' + fcol + '</b> (' + dir[1] + ') — show <b>name, ' + fcol + '</b> and the <code>' + fn + '</code>.',
-          sol: 'SELECT name, ' + col + ', ' + fn + '() OVER (ORDER BY ' + col + ' ' + dir[0] + ') AS rnk FROM members'
+          sol: 'SELECT name, ' + col + ', ' + fn + '() OVER (ORDER BY ' + col + ' ' + dir[0] + ') AS rnk FROM members',
+          explain: '<code>' + fn + '</code> reads the ordered member rows and writes a ranking value beside each one. Because there is no GROUP BY, no member row is collapsed.'
         };
       } },
     ] },
@@ -2852,41 +2893,51 @@ if ('serviceWorker' in navigator) {
     { degree: 5, entries: [
       { kind: 'core', concept: 'LAG · LEAD · running totals', ex: {
         prompt: 'Order members by <b>joined_year</b> (break ties by member_id) and show <b>name, joined_year and the running total of monthly fees</b> collected so far.',
-        sol: 'SELECT name, joined_year, SUM(monthly_fee) OVER (ORDER BY joined_year, member_id) AS running FROM members ORDER BY joined_year, member_id', ordered: true } },
+        sol: 'SELECT name, joined_year, SUM(monthly_fee) OVER (ORDER BY joined_year, member_id) AS running FROM members ORDER BY joined_year, member_id', ordered: true,
+        explain: 'The window order is joining order, with <code>member_id</code> breaking ties. The running sum grows row by row, adding each member fee to everything before it.' } },
       { kind: 'core', concept: 'LAG · LEAD · running totals', ex: {
         prompt: 'In joining order (year, ties by member_id), show each member’s <b>name, joined_year and the previous member’s joined_year</b> — <code>LAG</code>, NULL for the first row.',
-        sol: 'SELECT name, joined_year, LAG(joined_year) OVER (ORDER BY joined_year, member_id) AS prev_year FROM members ORDER BY joined_year, member_id', ordered: true } },
+        sol: 'SELECT name, joined_year, LAG(joined_year) OVER (ORDER BY joined_year, member_id) AS prev_year FROM members ORDER BY joined_year, member_id', ordered: true,
+        explain: '<code>LAG</code> reads one row behind in the window order. The first row has no previous joiner, so its previous year is NULL.' } },
       { kind: 'core', concept: 'LAG · LEAD · running totals', ex: {
         prompt: 'For class 10’s attendance ordered by sessions (lowest first), show <b>member_id, sessions and the gap to the next-higher count</b> — <code>LEAD(sessions) - sessions</code>.',
-        sol: 'SELECT member_id, sessions, LEAD(sessions) OVER (ORDER BY sessions) - sessions AS gap FROM attendance WHERE class_id = 10 ORDER BY sessions', ordered: true } },
+        sol: 'SELECT member_id, sessions, LEAD(sessions) OVER (ORDER BY sessions) - sessions AS gap FROM attendance WHERE class_id = 10 ORDER BY sessions', ordered: true,
+        explain: '<code>LEAD(sessions)</code> reads the next-higher session count in the class. Subtracting the current sessions turns that peek into the gap to the next row.' } },
       { kind: 'gen', concept: 'LAG · LEAD · running totals', count: 4, make: function (rng) {
         var v = dp(rng, ['perMember', 'perClass', 'fees', 'headcount']);
         if (v === 'perMember') return {
           prompt: 'Every attendance record with a <b>running total of sessions within its member</b> (ordered by class_id) — member_id, class_id, sessions, running total.',
-          sol: 'SELECT member_id, class_id, sessions, SUM(sessions) OVER (PARTITION BY member_id ORDER BY class_id) AS running FROM attendance ORDER BY member_id, class_id', ordered: true };
+          sol: 'SELECT member_id, class_id, sessions, SUM(sessions) OVER (PARTITION BY member_id ORDER BY class_id) AS running FROM attendance ORDER BY member_id, class_id', ordered: true,
+          explain: 'The partition restarts the running total for each member. Inside that member, ordering by class_id makes the total grow row by row.' };
         if (v === 'perClass') return {
           prompt: 'Every attendance record with a <b>running total of sessions within its class</b> (ordered by member_id) — member_id, class_id, sessions, running total.',
-          sol: 'SELECT member_id, class_id, sessions, SUM(sessions) OVER (PARTITION BY class_id ORDER BY member_id) AS running FROM attendance ORDER BY class_id, member_id', ordered: true };
+          sol: 'SELECT member_id, class_id, sessions, SUM(sessions) OVER (PARTITION BY class_id ORDER BY member_id) AS running FROM attendance ORDER BY class_id, member_id', ordered: true,
+          explain: 'The partition restarts the running total for each class. Ordering by member_id gives a deterministic path through the attendance rows.' };
         if (v === 'fees') return {
           prompt: 'Walk the members from <b>youngest to oldest</b> and show <b>name, age and the running total of monthly fees</b> accumulated so far.',
-          sol: 'SELECT name, age, SUM(monthly_fee) OVER (ORDER BY age, member_id) AS running FROM members ORDER BY age, member_id', ordered: true };
+          sol: 'SELECT name, age, SUM(monthly_fee) OVER (ORDER BY age, member_id) AS running FROM members ORDER BY age, member_id', ordered: true,
+          explain: 'The window order walks from youngest to oldest. Each row adds its fee to the fees from all earlier rows in that order.' };
         return {
           prompt: 'Walk the members in <b>joining order</b> (year, ties by member_id) and show <b>name, joined_year and the running headcount</b> of the dojo at that point.',
-          sol: 'SELECT name, joined_year, COUNT(*) OVER (ORDER BY joined_year, member_id) AS headcount FROM members ORDER BY joined_year, member_id', ordered: true };
+          sol: 'SELECT name, joined_year, COUNT(*) OVER (ORDER BY joined_year, member_id) AS headcount FROM members ORDER BY joined_year, member_id', ordered: true,
+          explain: '<code>COUNT(*) OVER</code> keeps a running count instead of collapsing rows. Joining year order makes it read like dojo growth over time.' };
       } },
       { kind: 'gen', concept: 'LAG · LEAD · running totals', count: 3, make: function (rng) {
         var fn = dp(rng, [['LAG', 'previous'], ['LEAD', 'next']]);
         var src = dp(rng, ['age', 'year', 'attendance']);
         if (src === 'age') return {
           prompt: 'Ordered by <b>age</b> (youngest first), show each member’s <b>name, age, and the ' + fn[1] + ' member’s age</b> — <code>' + fn[0] + '</code>.',
-          sol: 'SELECT name, age, ' + fn[0] + '(age) OVER (ORDER BY age) AS neighbor_age FROM members ORDER BY age', ordered: true };
+          sol: 'SELECT name, age, ' + fn[0] + '(age) OVER (ORDER BY age) AS neighbor_age FROM members ORDER BY age', ordered: true,
+          explain: '<code>' + fn[0] + '</code> looks to the ' + fn[1] + ' row in age order. The original row remains, with the neighboring age added beside it.' };
         if (src === 'year') return {
           // LEAD only: LAG(joined_year) would duplicate core #2 of this degree
           prompt: 'In joining order (year, ties by member_id), show each member’s <b>name, joined_year, and the next member’s joining year</b> — <code>LEAD</code>.',
-          sol: 'SELECT name, joined_year, LEAD(joined_year) OVER (ORDER BY joined_year, member_id) AS neighbor_year FROM members ORDER BY joined_year, member_id', ordered: true };
+          sol: 'SELECT name, joined_year, LEAD(joined_year) OVER (ORDER BY joined_year, member_id) AS neighbor_year FROM members ORDER BY joined_year, member_id', ordered: true,
+          explain: '<code>LEAD</code> peeks one row ahead in joining order. The tie-breaker keeps the sequence stable when members share a joining year.' };
         return {
           prompt: 'For every attendance record (ordered by member, then class) show <b>member_id, class_id, sessions and the ' + fn[1] + ' session count within that member</b> — <code>' + fn[0] + '</code> with <code>PARTITION BY</code>.',
-          sol: 'SELECT member_id, class_id, sessions, ' + fn[0] + '(sessions) OVER (PARTITION BY member_id ORDER BY class_id) AS neighbor FROM attendance ORDER BY member_id, class_id', ordered: true };
+          sol: 'SELECT member_id, class_id, sessions, ' + fn[0] + '(sessions) OVER (PARTITION BY member_id ORDER BY class_id) AS neighbor FROM attendance ORDER BY member_id, class_id', ordered: true,
+          explain: 'The partition keeps comparisons inside one member. <code>' + fn[0] + '</code> then reads the ' + fn[1] + ' session count in class order.' };
       } },
     ] },
 
@@ -2894,39 +2945,49 @@ if ('serviceWorker' in navigator) {
     { degree: 6, entries: [
       { kind: 'core', concept: 'capstone', ex: {
         prompt: 'Find each belt’s <b>top attender</b>: a CTE of total sessions per member, <code>RANK()</code> within belt (highest total first), keep rank 1 — show <b>name, belt, total</b>.',
-        sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, m.belt, mt.total, RANK() OVER (PARTITION BY m.belt ORDER BY mt.total DESC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, belt, total FROM r WHERE rnk = 1' } },
+        sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, m.belt, mt.total, RANK() OVER (PARTITION BY m.belt ORDER BY mt.total DESC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, belt, total FROM r WHERE rnk = 1',
+        explain: 'The first CTE totals attendance, the second ranks those totals within each belt, and the final filter keeps rank 1. It is a capstone stack: aggregate, join, window, filter.' } },
       { kind: 'core', concept: 'capstone', ex: {
         prompt: 'Label each member <code>veteran</code> (joined before 2020) or <code>newcomer</code> with <code>CASE</code>, group by that label, and keep only labels whose <b>average fee beats the dojo-wide average</b> (subquery). Show <b>label, member count, average fee</b>.',
-        sol: "SELECT CASE WHEN joined_year < 2020 THEN 'veteran' ELSE 'newcomer' END AS status, COUNT(*) AS n, AVG(monthly_fee) AS avg_fee FROM members GROUP BY status HAVING AVG(monthly_fee) > (SELECT AVG(monthly_fee) FROM members)" } },
+        sol: "SELECT CASE WHEN joined_year < 2020 THEN 'veteran' ELSE 'newcomer' END AS status, COUNT(*) AS n, AVG(monthly_fee) AS avg_fee FROM members GROUP BY status HAVING AVG(monthly_fee) > (SELECT AVG(monthly_fee) FROM members)",
+        explain: '<code>CASE</code> creates the label, <code>GROUP BY</code> summarizes each label, and <code>HAVING</code> compares each group average to the dojo-wide average from the subquery.' } },
       { kind: 'core', concept: 'capstone', ex: {
         prompt: 'In joining order (year, ties by id), compare each member with the previous joiner: label the row <code>gap</code> if they joined <b>2+ years later</b>, else <code>steady</code> — <code>CASE</code> over <code>LAG</code>. Show name, joined_year, label.',
-        sol: "SELECT name, joined_year, CASE WHEN joined_year - LAG(joined_year) OVER (ORDER BY joined_year, member_id) >= 2 THEN 'gap' ELSE 'steady' END AS pace FROM members ORDER BY joined_year, member_id", ordered: true } },
+        sol: "SELECT name, joined_year, CASE WHEN joined_year - LAG(joined_year) OVER (ORDER BY joined_year, member_id) >= 2 THEN 'gap' ELSE 'steady' END AS pace FROM members ORDER BY joined_year, member_id", ordered: true,
+        explain: '<code>LAG</code> brings the previous joining year onto the row. <code>CASE</code> turns the numeric difference into the readable pace label.' } },
       { kind: 'core', concept: 'capstone', ex: {
         prompt: 'One roster with a computed status: every member’s <b>name</b> plus <code>active</code> or <code>inactive</code> — a <code>CASE</code> over an <code>IN</code>-subquery on attendance.',
-        sol: "SELECT name, CASE WHEN member_id IN (SELECT member_id FROM attendance) THEN 'active' ELSE 'inactive' END AS status FROM members" } },
+        sol: "SELECT name, CASE WHEN member_id IN (SELECT member_id FROM attendance) THEN 'active' ELSE 'inactive' END AS status FROM members",
+        explain: 'The subquery lists ids with attendance. <code>CASE</code> checks each member id against that list and labels the row active or inactive without dropping anyone.' } },
       { kind: 'gen', concept: 'capstone', count: 3, make: function (rng) {
         var v = dp(rng, ['age', 'fee', 'sessions']);
         if (v === 'age') return {
           prompt: 'Bucket members by age with <code>CASE</code> — <code>under 30</code> / <code>30s</code> / <code>40+</code> — inside a CTE, then show <b>each bracket and its member count</b>.',
-          sol: "WITH b AS (SELECT CASE WHEN age < 30 THEN 'under 30' WHEN age < 40 THEN '30s' ELSE '40+' END AS bracket FROM members) SELECT bracket, COUNT(*) AS n FROM b GROUP BY bracket" };
+          sol: "WITH b AS (SELECT CASE WHEN age < 30 THEN 'under 30' WHEN age < 40 THEN '30s' ELSE '40+' END AS bracket FROM members) SELECT bracket, COUNT(*) AS n FROM b GROUP BY bracket",
+          explain: '<code>CASE</code> creates the age bracket inside the CTE. The outer query groups those derived labels and counts how many members landed in each one.' };
         if (v === 'fee') return {
           prompt: 'Bucket members by monthly fee with <code>CASE</code> — <code>basic</code> (≤50) / <code>standard</code> (≤75) / <code>premium</code> — inside a CTE, then show <b>each tier and its member count</b>.',
-          sol: "WITH b AS (SELECT CASE WHEN monthly_fee <= 50 THEN 'basic' WHEN monthly_fee <= 75 THEN 'standard' ELSE 'premium' END AS tier FROM members) SELECT tier, COUNT(*) AS n FROM b GROUP BY tier" };
+          sol: "WITH b AS (SELECT CASE WHEN monthly_fee <= 50 THEN 'basic' WHEN monthly_fee <= 75 THEN 'standard' ELSE 'premium' END AS tier FROM members) SELECT tier, COUNT(*) AS n FROM b GROUP BY tier",
+          explain: '<code>CASE</code> turns raw fees into named tiers. Grouping the CTE output counts those tiers without repeating the CASE expression.' };
         return {
           prompt: 'Chain it all: a CTE of total sessions per member, a <code>CASE</code> bucketing those totals — <code>light</code> (&lt;10) / <code>regular</code> (&lt;20) / <code>hardcore</code> — then <b>each bracket and its count</b>.',
-          sol: "WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), b AS (SELECT CASE WHEN total < 10 THEN 'light' WHEN total < 20 THEN 'regular' ELSE 'hardcore' END AS bracket FROM mt) SELECT bracket, COUNT(*) AS n FROM b GROUP BY bracket" };
+          sol: "WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), b AS (SELECT CASE WHEN total < 10 THEN 'light' WHEN total < 20 THEN 'regular' ELSE 'hardcore' END AS bracket FROM mt) SELECT bracket, COUNT(*) AS n FROM b GROUP BY bracket",
+          explain: 'The first CTE totals sessions, the second CTE labels each total with CASE, and the final query counts the labels. Each layer does one clean job.' };
       } },
       { kind: 'gen', concept: 'capstone', count: 3, make: function (rng) {
         var v = dp(rng, ['classTop', 'beltLow', 'top2']);
         if (v === 'classTop') return {
           prompt: 'The <b>busiest class in each discipline</b>: CTE of totals per class, <code>RANK()</code> partitioned by discipline, keep rank 1 — show <b>class name, discipline, total</b>.',
-          sol: 'WITH ct AS (SELECT class_id, SUM(sessions) AS total FROM attendance GROUP BY class_id), r AS (SELECT c.name, c.discipline, ct.total, RANK() OVER (PARTITION BY c.discipline ORDER BY ct.total DESC) AS rnk FROM classes c INNER JOIN ct ON c.class_id = ct.class_id) SELECT name, discipline, total FROM r WHERE rnk = 1' };
+          sol: 'WITH ct AS (SELECT class_id, SUM(sessions) AS total FROM attendance GROUP BY class_id), r AS (SELECT c.name, c.discipline, ct.total, RANK() OVER (PARTITION BY c.discipline ORDER BY ct.total DESC) AS rnk FROM classes c INNER JOIN ct ON c.class_id = ct.class_id) SELECT name, discipline, total FROM r WHERE rnk = 1',
+          explain: 'Totals come first, then the ranked CTE compares classes within each discipline. Keeping rank 1 returns the busiest class per discipline.' };
         if (v === 'beltLow') return {
           prompt: 'Each belt’s <b>quietest attender</b>: CTE of totals per member, <code>RANK()</code> within belt (lowest total first), keep rank 1 — show <b>name, belt, total</b>.',
-          sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, m.belt, mt.total, RANK() OVER (PARTITION BY m.belt ORDER BY mt.total ASC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, belt, total FROM r WHERE rnk = 1' };
+          sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, m.belt, mt.total, RANK() OVER (PARTITION BY m.belt ORDER BY mt.total ASC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, belt, total FROM r WHERE rnk = 1',
+          explain: 'The member totals are ranked lowest-first within each belt. The final filter keeps the quietest attended member for each belt represented in attendance.' };
         return {
           prompt: 'The dojo’s <b>top two attenders overall</b>: CTE of totals per member, <code>RANK()</code> over all of them, keep rank ≤ 2 — show <b>name and total</b>.',
-          sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, mt.total, RANK() OVER (ORDER BY mt.total DESC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, total FROM r WHERE rnk <= 2' };
+          sol: 'WITH mt AS (SELECT member_id, SUM(sessions) AS total FROM attendance GROUP BY member_id), r AS (SELECT m.name, mt.total, RANK() OVER (ORDER BY mt.total DESC) AS rnk FROM members m INNER JOIN mt ON m.member_id = mt.member_id) SELECT name, total FROM r WHERE rnk <= 2',
+          explain: 'The CTE totals sessions, the ranking layer orders everyone by total, and <code>rnk &lt;= 2</code> keeps the top tier while preserving ties if they occur.' };
       } },
     ] },
 
@@ -3932,7 +3993,7 @@ if ('serviceWorker' in navigator) {
     renderAll(); clearEditor();
     state.ui.lastTrain = { belt: beltId, idx: state.t, mode: 'ladder' };
     showView('train');
-    if (!state.briefingSeen[beltId]) showBriefing();
+    if (!state.briefingSeen[briefingKey(beltId)]) showBriefing();
     persist();
   };
 
